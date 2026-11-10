@@ -1,2 +1,8 @@
 CompileFlags:
-  Add: [-target, i386-unknown-none-elf, -m32]
+  Add: [-target, i386-unknown-none-elf, -m32, -march=i386, -std=c11, -ffreestanding]
+
+---
+If:
+  PathMatch: .*\.h
+CompileFlags:
+  Add: [-x, c-header]
