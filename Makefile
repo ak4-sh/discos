@@ -26,11 +26,11 @@ all: kernel.elf
 
 # Boot the static exported image independently of the source build.
 run:
-	$(QEMU) -m $(MEMORY) -drive file=$(IMAGE),format=raw -boot c
+	$(QEMU) -m $(MEMORY) -drive file=$(IMAGE),format=raw -boot c -display cocoa,zoom-to-fit=on
 
 # QEMU can load this Multiboot ELF directly to test the current source.
 run-kernel: kernel.elf
-	$(QEMU) -m $(MEMORY) -kernel kernel.elf
+	$(QEMU) -m $(MEMORY) -kernel kernel.elf -display cocoa,zoom-to-fit=on
 
 kernel.elf: $(OBJECTS) linker.ld
 	$(LD) $(LDFLAGS) -o $@ $(OBJECTS)
