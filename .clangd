@@ -1,0 +1,2 @@
+CompileFlags:
+  Add: [-target, i386-unknown-none-elf, -m32]

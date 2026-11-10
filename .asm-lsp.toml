@@ -1,0 +1,7 @@
+[default_config]
+assembler = "gas"
+instruction_set = "x86"
+
+[default_config.opts]
+compiler = "clang"
+compile_flags_txt = ["--target=i386-unknown-none-elf", "-m32", "-march=i386"]

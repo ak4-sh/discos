@@ -1,0 +1,4 @@
+/build/
+/kernel.elf
+.DS_Store
+*.img
