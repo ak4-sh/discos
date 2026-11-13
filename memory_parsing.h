@@ -3,88 +3,12 @@
 
 #include "utils.h"
 
-static const memory_map_entry *regions[MAX_REGIONS];
-static unsigned region_count;
-static uint64_t total, ram_last;
-static unsigned scale;
+unsigned region_type(const memory_map_entry *region);
+uint64_t range_end(const memory_map_entry *region);
+uint64_t summarize_map(uint32_t magic, uint32_t boot_info_address);
+void build_graph(void);
 
-inline unsigned region_type(const memory_map_entry *region) {
-  return region->type >= 1 && region->type <= 4 ? region->type - 1 : 4;
-}
+unsigned memory_region_count(void);
+const memory_map_entry *memory_region_at(unsigned index);
 
-/* Only call for nonempty, validated entries. Ends are inclusive. */
-inline uint64_t range_end(const memory_map_entry *region) {
-  return region->base + (region->length - 1);
-}
-
-static inline void summarize_map(uint32_t magic, uint32_t boot_info_address) {
-  region_count = 0;
-  total = ram_last = 0;
-  if (magic != 0x2BADB002u || !boot_info_address ||
-      boot_info_address > UINT32_MAX - sizeof(multiboot_info))
-    fatal("Invalid Multiboot boot information.");
-  const multiboot_info *info =
-      (const multiboot_info *)(uintptr_t)boot_info_address;
-  if (!(info->flags & (1u << 6)) || !info->mmap_length)
-    fatal("No detailed memory map supplied by GRUB.");
-
-  uint64_t address = info->mmap_addr;
-  uint64_t end = address + info->mmap_length;
-  if (!address || end > 0x100000000ULL)
-    fatal("Invalid memory map address.");
-  while (address < end) {
-    if (end - address < sizeof(memory_map_entry))
-      fatal("Truncated memory map.");
-    const memory_map_entry *entry =
-        (const memory_map_entry *)(uintptr_t)address;
-    uint64_t step = (uint64_t)entry->size + sizeof(entry->size);
-    if (entry->size < 20 || step > end - address ||
-        (entry->length && entry->length - 1 > UINT64_MAX - entry->base))
-      fatal("Invalid memory map entry.");
-    /* Empty records have no inclusive endpoint and do not occupy a page. */
-    if (entry->length) {
-      if (region_count == MAX_REGIONS)
-        fatal("GRUB memory map exceeds the 128-region capacity.");
-      regions[region_count++] = entry;
-      if (entry->type == 1) {
-        if (entry->length > UINT64_MAX - total)
-          fatal("Usable memory total overflow.");
-        total += entry->length;
-        if (range_end(entry) > ram_last)
-          ram_last = range_end(entry);
-      }
-    }
-    address += step;
-  }
-  if (!total)
-    fatal("No usable memory supplied by GRUB.");
-}
-
-static inline void build_graph(void) {
-  /* Volatile initialization avoids a compiler-generated libc memset call. */
-  volatile uint8_t priorities[WIDTH];
-  scale = 0;
-  while ((ram_last >> scale) >= WIDTH)
-    ++scale;
-  for (unsigned col = 0; col < WIDTH; ++col) {
-    priorities[col] = 0;
-    graph[col] = 0x0720;
-  }
-  for (unsigned i = 0; i < region_count; ++i) {
-    const memory_map_entry *region = regions[i];
-    if (region->base > ram_last)
-      continue;
-    uint64_t end = range_end(region);
-    if (end > ram_last)
-      end = ram_last;
-    unsigned type = region_type(region);
-    for (unsigned col = (unsigned)(region->base >> scale);
-         col <= (unsigned)(end >> scale); ++col) {
-      if (types[type].priority > priorities[col]) {
-        priorities[col] = types[type].priority;
-        graph[col] = ((uint16_t)types[type].color << 8) | 0xDB;
-      }
-    }
-  }
-}
 #endif

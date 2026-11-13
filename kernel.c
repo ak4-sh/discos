@@ -6,6 +6,7 @@
 static Thread threads[MAX_THREADS];
 static Thread *ready_heap[MAX_THREADS];
 static unsigned ready_count;
+static uint64_t total = 0;
 
 static void show_mem_page(unsigned first) {
   clear_screen();
@@ -14,8 +15,10 @@ static void show_mem_page(unsigned first) {
   print_decimal(total >> 20);
   print(" MiB\n", 7);
 
-  for (unsigned i = first; i < region_count && i < first + PAGE_SIZE; ++i) {
-    const memory_map_entry *region = regions[i];
+  unsigned count = memory_region_count();
+
+  for (unsigned i = first; i < count && i < first + PAGE_SIZE; ++i) {
+    const memory_map_entry *region = memory_region_at(i);
     cursor = (8 + i - first) * WIDTH;
     print("Range [", 7);
     print_hex(region->base);
@@ -30,7 +33,7 @@ static void show_mem_page(unsigned first) {
 }
 
 void kernel_main(uint32_t magic, uint32_t boot_info_address) {
-  summarize_map(magic, boot_info_address);
+  total = summarize_map(magic, boot_info_address);
   build_graph();
   unsigned first = 0;
   show_mem_page(first);
