@@ -2,8 +2,20 @@
 
 static memory_map_entry regions[MAX_REGIONS];
 static unsigned region_count;
+static MemoryRange usable_regions[2 * MAX_REGIONS];
+static unsigned usable_count;
 static uint64_t total, ram_last;
 static unsigned scale;
+
+extern char kernel_start[], kernel_end[];
+
+static void add_usable_range(uint64_t start, uint64_t end) {
+  if (start >= end)
+    return;
+
+  usable_regions[usable_count++] = (MemoryRange){start, end};
+  total += end - start;
+}
 
 unsigned region_type(const memory_map_entry *region) {
   return region->type >= 1 && region->type <= 4 ? region->type - 1 : 4;
@@ -14,8 +26,9 @@ uint64_t range_end(const memory_map_entry *region) {
   return region->base + (region->length - 1);
 }
 
-uint64_t summarize_map(uint32_t magic, uint32_t boot_info_address) {
+void summarize_map(uint32_t magic, uint32_t boot_info_address) {
   region_count = 0;
+  usable_count = 0;
   total = ram_last = 0;
   if (magic != 0x2BADB002u || !boot_info_address ||
       boot_info_address > UINT32_MAX - sizeof(multiboot_info))
@@ -43,20 +56,42 @@ uint64_t summarize_map(uint32_t magic, uint32_t boot_info_address) {
       if (region_count == MAX_REGIONS)
         fatal("GRUB memory map exceeds the 128-region capacity.");
       regions[region_count++] = *entry;
+
+      // we want to exlude the memory occupied by the actual kernel
       if (entry->type == 1) {
-        if (entry->length > UINT64_MAX - total)
-          fatal("Usable memory total overflow.");
-        total += entry->length;
-        if (range_end(entry) > ram_last)
-          ram_last = range_end(entry);
+        uint64_t start = entry->base;
+        uint64_t last = range_end(entry);
+        uint64_t limit = 0;
+
+        if (last >= UINT32_MAX) {
+          limit = 0x100000000ULL;
+        } else {
+          limit = last + 1;
+        }
+
+        uint64_t cut_start = (uintptr_t)kernel_start;
+        uint64_t cut_end = (uintptr_t)kernel_end;
+
+        if (limit >= cut_start) {
+          add_usable_range(start, cut_start);
+        } else {
+          add_usable_range(start, limit);
+        }
+
+        if (start > cut_end) {
+          add_usable_range(start, limit);
+        } else {
+          add_usable_range(cut_end, limit);
+        }
+
+        if (start < limit && limit - 1 > ram_last)
+          ram_last = limit - 1;
       }
     }
     address += step;
   }
   if (!total)
-    fatal("No usable memory supplied by GRUB.");
-
-  return total;
+    fatal("No usable memory remains after reserving the kernel.");
 }
 
 void build_graph(void) {
@@ -87,8 +122,11 @@ void build_graph(void) {
   }
 }
 
-unsigned memory_region_count(void) { return region_count; }
+unsigned memory_region_count(void) { return usable_count; }
 
-const memory_map_entry *memory_region_at(unsigned index) {
-  return index < region_count ? &regions[index] : 0;
+const MemoryRange *memory_region_at(unsigned index) {
+  if (index < usable_count) {
+    return &usable_regions[index];
+  } else
+    return 0;
 }
