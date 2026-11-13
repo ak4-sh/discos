@@ -1,7 +1,11 @@
+#include "memory_parsing.h"
+#include "priority_queue.h"
+#include "utils.h"
 #include <stdint.h>
 
-#include "memory_parsing.h"
-#include "utils.h"
+static Thread threads[MAX_THREADS];
+static Thread *ready_heap[MAX_THREADS];
+static unsigned ready_count;
 
 static void show_mem_page(unsigned first) {
   clear_screen();

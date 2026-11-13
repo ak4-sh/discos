@@ -1,0 +1,34 @@
+#ifndef PRIORITY_QUEUE_H
+#define PRIORITY_QUEUE_H
+#include <stdint.h>
+
+typedef uint32_t StackPointer;
+typedef uint8_t ThreadPriority;
+typedef uint32_t ThreadID;
+typedef enum { READY, RUNNING, BLOCKED, TERMINATED } ThreadStatus;
+
+enum { MAX_THREADS = 255 };
+
+typedef struct {
+  ThreadPriority priority;
+  uint32_t tcb_pointer;
+} HeapNode;
+
+typedef struct {
+  ThreadID thread_id;
+  StackPointer stack_pointer;
+  ThreadPriority priority;
+  ThreadStatus status;
+} Thread;
+
+/* Returns 1 on success or 0 if the heap is full. */
+int heap_insert(Thread **heap, unsigned *count, unsigned capacity,
+                Thread *thread);
+
+/* Removes and returns the highest-priority thread, or NULL if empty. */
+Thread *heap_remove(Thread **heap, unsigned *count);
+
+/* Builds a max-heap from the first count entries in place. */
+void heapify(Thread **heap, unsigned count);
+
+#endif

@@ -15,7 +15,7 @@ CFLAGS = -m32 -march=i386 -std=c11 -O2 -Wall -Wextra -Wpedantic \
          -fno-asynchronous-unwind-tables -fno-unwind-tables \
          -mno-mmx -mno-sse -mno-sse2 -msoft-float
 LDFLAGS = -m elf_i386 -T linker.ld --build-id=none
-OBJECTS = build/memos_2.o build/kernel.o
+OBJECTS = build/memos_2.o build/kernel.o build/priority_queue.o
 
 QEMU ?= qemu-system-i386
 MEMORY ?= 128
