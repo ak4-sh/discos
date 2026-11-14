@@ -5,3 +5,31 @@ static idtr_t idtr;
 
 __attribute__((noreturn)) void exception_handler(void);
 void exception_handler() { _halt_routine(); }
+
+extern const uintptr_t isr_stub_table[32];
+
+void idt_init(void) {
+  uintptr_t isr_addr;
+
+  for (int i = 0; i < 32; i++) {
+    isr_addr = isr_stub_table[i];
+
+    // 10001110
+    // present bit (1): set to 1
+    // privilige level (00): set to 0 (i.e. ring 0)
+    // 0 (reservedf)
+    // gate type (1110) // 32 bit interupt gate
+
+    idt[i] = (idt_entry_t){
+        .isr_low = (uint16_t)isr_addr,
+        .kernel_cs = 0x08,
+        .attributes = 0x8E,
+        .isr_high = (uint16_t)(isr_addr >> 16),
+    };
+  }
+
+  idtr.base = (uint32_t)(uintptr_t)&idt[0];
+  idtr.limit = sizeof(idt) - 1;
+
+  _load_idt(&idtr);
+}

@@ -1,3 +1,4 @@
+#include "idt.h"
 #include "mem_utils.h"
 #include "priority_queue.h"
 #include "utils.h"
@@ -39,8 +40,14 @@ static void show_mem_page(unsigned first) {
     print("status: ", 7);
     print("USABLE", 2);
   }
-  set_cursor(21 * WIDTH);
+  set_cursor(17 * WIDTH);
   screen_copy();
+}
+
+static int check_intr_enabled(void) {
+  uint32_t flags;
+  __asm__ volatile("pushfl; popl %0" : "=r"(flags));
+  return (flags & (1u << 9)) != 0;
 }
 
 void init(uint32_t magic, uint32_t boot_info_address) {
@@ -59,4 +66,11 @@ void kernel_main(uint32_t magic, uint32_t boot_info_address) {
       .base = (uint32_t)(uintptr_t)gdt_table,
   };
   _setup_gdt(&gdtr);
+  idt_init();
+  if (check_intr_enabled()) {
+    print("IDT loaded, and maskable interrupts are enabled", 7);
+  } else
+    print("IDT loaded and maskable interrupts are disabled", 7);
+
+  screen_copy();
 }

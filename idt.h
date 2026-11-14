@@ -3,13 +3,27 @@
 
 #include <stdint.h>
 
-typedef struct {
-  uint16_t isr_low;   // The lower 16 bits of the ISR's address
-  uint16_t kernel_cs; // The GDT segment selector that the CPU will load into CS
-                      // before calling the ISR
-  uint8_t reserved;   // Set to zero
-  uint8_t attributes; // Type and attributes
-  uint16_t isr_high;  // The higher 16 bits of the ISR's address
+/** An 8-byte gate descriptor in the i386 interrupt descriptor table.
+ *
+ *
+ * Fields:
+ *
+ * `isr_low`: lower 16 bits of handler offset
+ *
+ * `kernel_cs`: code segment selector loaded into cs
+ *
+ * `reserved`: must be 0
+ *
+ * `attributes`: present bit, privilege level and gate type
+ *
+ * `isr_high`: high 16 bits of the handler offset
+ * */
+typedef struct IdtEntry {
+  uint16_t isr_low;   ///< Low 16 bits of the handler offset.
+  uint16_t kernel_cs; ///< Code segment selector loaded into CS.
+  uint8_t reserved;   ///< Must be zero.
+  uint8_t attributes; ///< Present bit, privilege level, and gate type.
+  uint16_t isr_high;  ///< High 16 bits of the handler offset.
 } __attribute__((packed)) idt_entry_t;
 
 typedef struct {
@@ -18,5 +32,7 @@ typedef struct {
 } __attribute__((packed)) idtr_t;
 
 _Noreturn void _halt_routine(void);
+void _load_idt(const idtr_t *descriptor);
+void idt_init(void);
 
 #endif

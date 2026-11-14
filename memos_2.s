@@ -42,6 +42,8 @@ _start:
 .type _setup_gdt, @function
 .global _halt_routine
 .type _halt_routine, @function
+.global _load_idt
+.type _load_idt, @function
 
 _setup_gdt:
     movl 4(%esp), %eax          # First C argument: pointer to GDTR operand
@@ -56,6 +58,13 @@ _setup_gdt:
     movw %ax, %gs
     movw %ax, %ss
     ret
+
+_load_idt:
+    movl 4(%esp), %eax
+    lidt (%eax)
+    sti
+    ret
+
 
 _halt_routine:
 1: 
