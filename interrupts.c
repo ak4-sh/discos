@@ -1,11 +1,10 @@
-#include "idt.h"
+#include "interrupts.h"
 
 __attribute__((aligned(0x10))) static idt_entry_t idt[256];
 static idtr_t idtr;
 
 __attribute__((noreturn)) void exception_handler(void);
 void exception_handler() { _halt_routine(); }
-
 extern const uintptr_t isr_stub_table[32];
 
 void idt_init(void) {

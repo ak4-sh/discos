@@ -1,5 +1,5 @@
-#ifndef IDT_H
-#define IDT_H
+#ifndef INTERRUPTS_H
+#define INTERRUPTS_H
 
 #include <stdint.h>
 
@@ -34,5 +34,6 @@ typedef struct {
 _Noreturn void _halt_routine(void);
 void _load_idt(const idtr_t *descriptor);
 void idt_init(void);
+void pic_init(void);
 
 #endif
