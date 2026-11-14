@@ -90,6 +90,30 @@ _setup_pic:
 
     ret
 
+.global _check_fpu
+.type _check_fpu, @function
+_check_fpu:
+    movl %cr0, %edx
+    andl $~0x0c, %edx
+    movl %edx, %cr0
+
+    subl $4, %esp
+    movw $0xffff, (%esp)
+    fninit
+    fnstsw (%esp)
+    cmpw $0, (%esp)
+    leal 4(%esp), %esp
+    jne .nofpu
+    jmp .hasfpu
+
+.hasfpu:
+    movl $0, %eax
+    ret
+
+.nofpu:
+    movl $1, %eax
+    ret
+
 
 _halt_routine:
 1: 

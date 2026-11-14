@@ -88,4 +88,9 @@ void kernel_main(uint32_t magic, uint32_t boot_info_address) {
   idt_init();
   setup_gdt();
   start_interrupts();
+
+  if (_check_fpu() == 0) {
+    print("FPU detected\n", 7);
+  }
+  screen_copy();
 }
