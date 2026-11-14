@@ -1,4 +1,4 @@
-const float scheduling_bounds[256] = {
+const double scheduling_bounds[256] = {
     0,
     1.0,
     0.8284271247461903,
