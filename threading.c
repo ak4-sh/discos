@@ -1,4 +1,4 @@
-#include "priority_queue.h"
+#include "threading.h"
 #include <stddef.h>
 
 static void sift_down(Thread **heap, unsigned count, unsigned index) {

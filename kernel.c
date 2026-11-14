@@ -1,6 +1,6 @@
 #include "interrupts.h"
 #include "mem_utils.h"
-#include "priority_queue.h"
+#include "threading.h"
 #include "utils.h"
 #include <stdint.h>
 

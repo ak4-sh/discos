@@ -1,11 +1,13 @@
-#ifndef PRIORITY_QUEUE_H
-#define PRIORITY_QUEUE_H
+#ifndef THREADING_H
+#define THREADING_H
 #include <stdint.h>
 
 typedef uint32_t StackPointer;
 typedef uint8_t ThreadPriority;
 typedef uint32_t ThreadID;
-typedef enum { READY, RUNNING, BLOCKED, TERMINATED } ThreadStatus;
+typedef enum { FREE, READY, RUNNING, BLOCKED, TERMINATED } ThreadStatus;
+typedef uint32_t Period;
+typedef uint32_t Cost;
 
 enum { MAX_THREADS = 255 };
 
@@ -19,6 +21,8 @@ typedef struct {
   StackPointer stack_pointer;
   ThreadPriority priority;
   ThreadStatus status;
+  Period period;
+  Cost cost;
 } Thread;
 
 /* Returns 1 on success or 0 if the heap is full. */
