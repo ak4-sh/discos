@@ -1,4 +1,5 @@
 #include "interrupts.h"
+#include "utils.h"
 
 __attribute__((aligned(0x10))) static idt_entry_t idt[256];
 static idtr_t idtr;
@@ -6,6 +7,7 @@ static idtr_t idtr;
 __attribute__((noreturn)) void exception_handler(void);
 void exception_handler() { _halt_routine(); }
 extern const uintptr_t isr_stub_table[32];
+extern void irq0_stub(void);
 
 void idt_init(void) {
   uintptr_t isr_addr;
@@ -21,11 +23,23 @@ void idt_init(void) {
 
     idt[i] = (idt_entry_t){
         .isr_low = (uint16_t)isr_addr,
+        .reserved = 0,
         .kernel_cs = 0x08,
         .attributes = 0x8E,
         .isr_high = (uint16_t)(isr_addr >> 16),
     };
   }
+
+  uintptr_t irq0_addr = (uintptr_t)&irq0_stub;
+
+  // irq &irq0_stub0
+  idt[32] = (idt_entry_t){
+      .isr_low = (uint16_t)irq0_addr,
+      .reserved = 0,
+      .kernel_cs = 0x08,
+      .attributes = 0x8E,
+      .isr_high = (uint16_t)(irq0_addr >> 16),
+  };
 
   idtr.base = (uint32_t)(uintptr_t)&idt[0];
   idtr.limit = sizeof(idt) - 1;

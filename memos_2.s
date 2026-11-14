@@ -146,6 +146,15 @@ isr_no_error_stub 29
 isr_error_stub    30
 isr_no_error_stub 31
 
+.globl irq0_stub
+.type irq0_stub, @function
+irq0_stub:
+    pushl %eax
+    movb $0x20, %al
+    outb %al, $0x20
+    popl %eax
+    iret
+
 .section .rodata.isr_stub_table, "a"
 .balign 4
 .global isr_stub_table
