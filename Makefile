@@ -15,27 +15,28 @@ CFLAGS = -m32 -march=i386 -std=c11 -O2 -Wall -Wextra -Wpedantic \
          -fno-asynchronous-unwind-tables -fno-unwind-tables \
          -mno-mmx -mno-sse -mno-sse2 -msoft-float
 LDFLAGS = -m elf_i386 -T linker.ld --build-id=none -z noexecstack
-OBJECTS = build/memos_2.o build/kernel.o build/priority_queue.o build/mem_utils.o build/utils.o
+OBJECTS = build/memos_2.o build/kernel.o build/priority_queue.o build/mem_utils.o build/utils.o build/idt.o
 
 QEMU ?= qemu-system-i386
 MEMORY ?= 128
 IMAGE ?= memos-2.img
+QEMU_FLAGS = -m $(MEMORY) -display cocoa,zoom-to-fit=on
 
 .PHONY: all clean run run-kernel
 all: kernel.elf
 
 # Boot the static exported image independently of the source build.
 run:
-	$(QEMU) -m $(MEMORY) -drive file=$(IMAGE),format=raw -boot c -display cocoa,zoom-to-fit=on
+	$(QEMU) $(QEMU_FLAGS) -drive file=$(IMAGE),format=raw -boot c
 
 # QEMU can load this Multiboot ELF directly to test the current source.
 run-kernel: kernel.elf
-	$(QEMU) -m $(MEMORY) -kernel kernel.elf -display cocoa,zoom-to-fit=on
+	$(QEMU) $(QEMU_FLAGS) -kernel kernel.elf
 
 kernel.elf: $(OBJECTS) linker.ld
 	$(LD) $(LDFLAGS) -o $@ $(OBJECTS)
 
-build/memos_2.o: memos_2.s | build
+build/%.o: %.s | build
 	$(AS) $(ASFLAGS) -o $@ $<
 
 build/%.o: %.c | build
