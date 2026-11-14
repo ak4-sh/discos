@@ -57,8 +57,7 @@ void init(uint32_t magic, uint32_t boot_info_address) {
   show_mem_page(first);
 }
 
-void kernel_main(uint32_t magic, uint32_t boot_info_address) {
-  init(magic, boot_info_address);
+void setup_gdt() {
   init_gdt(gdt_table);
 
   const Gdtr gdtr = {
@@ -66,8 +65,9 @@ void kernel_main(uint32_t magic, uint32_t boot_info_address) {
       .base = (uint32_t)(uintptr_t)gdt_table,
   };
   _setup_gdt(&gdtr);
-  idt_init();
+}
 
+void start_interrupts() {
   if (check_intr_enabled()) {
     print("IDT loaded, and maskable interrupts are enabled\n", 7);
   } else
@@ -78,4 +78,14 @@ void kernel_main(uint32_t magic, uint32_t boot_info_address) {
   _setup_pic();
   print("PIC setup complete\n", 7);
   screen_copy();
+  init_pit();
+  print("PIT enabled and setup\n", 7);
+  screen_copy();
+}
+
+void kernel_main(uint32_t magic, uint32_t boot_info_address) {
+  init(magic, boot_info_address);
+  idt_init();
+  setup_gdt();
+  start_interrupts();
 }

@@ -35,5 +35,6 @@ _Noreturn void _halt_routine(void);
 void _load_idt(const idtr_t *descriptor);
 void idt_init(void);
 void _setup_pic(void);
+void init_pit(void);
 
 #endif
