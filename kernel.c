@@ -1,4 +1,4 @@
-#include "memory_parsing.h"
+#include "mem_utils.h"
 #include "priority_queue.h"
 #include "utils.h"
 #include <stdint.h>
@@ -6,6 +6,7 @@
 static Thread threads[MAX_THREADS];
 static Thread *ready_heap[MAX_THREADS];
 static unsigned ready_count;
+static GdtEntry gdt_table[3];
 
 static void show_mem_page(unsigned first) {
   clear_screen();
@@ -19,7 +20,7 @@ static void show_mem_page(unsigned first) {
     if (region == 0) {
       continue;
     }
-    cursor = (3 + i - first) * WIDTH;
+    set_cursor((3 + i - first) * WIDTH);
     print("Range [", 7);
     print_hex(region->start);
     print(" : ", 7);
@@ -36,15 +37,26 @@ static void show_mem_page(unsigned first) {
       print(") MiB, ", 7);
     }
     print("status: ", 7);
-    print(types[0].name, types[0].color);
+    print("USABLE", 2);
   }
-  cursor = 21 * WIDTH;
+  set_cursor(21 * WIDTH);
   screen_copy();
 }
 
-void kernel_main(uint32_t magic, uint32_t boot_info_address) {
+void init(uint32_t magic, uint32_t boot_info_address) {
   summarize_map(magic, boot_info_address);
   build_graph();
   unsigned first = 0;
   show_mem_page(first);
+}
+
+void kernel_main(uint32_t magic, uint32_t boot_info_address) {
+  init(magic, boot_info_address);
+  init_gdt(gdt_table);
+
+  const Gdtr gdtr = {
+      .limit = sizeof(gdt_table) - 1,
+      .base = (uint32_t)(uintptr_t)gdt_table,
+  };
+  _setup_gdt(&gdtr);
 }
