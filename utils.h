@@ -31,7 +31,7 @@ void put_character(uint8_t character, uint8_t color);
 
 void print(const char *text, unsigned color);
 
-uint8_t in_byte(uint16_t port);
+uint8_t inb(uint16_t port);
 
 unsigned read_key(void);
 
@@ -40,5 +40,7 @@ void print_decimal(uint64_t value);
 void print_hex(uint64_t value);
 
 void fatal(const char *message);
+
+void outb(uint16_t port, uint8_t val);
 
 #endif

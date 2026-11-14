@@ -28,20 +28,24 @@ void print(const char *text, unsigned color) {
     put_character((uint8_t)*text++, color);
 }
 
-uint8_t in_byte(uint16_t port) {
+uint8_t inb(uint16_t port) {
   uint8_t value;
   __asm__ volatile("inb %1, %0" : "=a"(value) : "Nd"(port));
   return value;
+}
+
+void outb(uint16_t port, uint8_t val) {
+  __asm__ volatile("outb %b0, %w1" : : "a"(val), "Nd"(port) : "memory");
 }
 
 unsigned read_key(void) {
   /* Poll set-1 PS/2 scan codes with interrupts disabled. */
   unsigned extended = 0;
   for (;;) {
-    uint8_t status = in_byte(0x64);
+    uint8_t status = inb(0x64);
     if (!(status & 1))
       continue;
-    uint8_t key = in_byte(0x60);
+    uint8_t key = inb(0x60);
     if (status & 0xE0) /* Mouse data, timeout, or parity error. */
       continue;
     if (key == 0xE0 || key == 0xE1) {
