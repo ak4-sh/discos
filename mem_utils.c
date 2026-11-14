@@ -1,4 +1,15 @@
-#include "memory_parsing.h"
+#include "mem_utils.h"
+
+static uint16_t graph[WIDTH];
+static const struct {
+  uint8_t color, priority;
+} types[] = {
+    {2, 1},  /* Usable */
+    {4, 4},  /* Reserved */
+    {1, 2},  /* ACPI reclaimable */
+    {5, 3},  /* ACPI NVS */
+    {15, 5}, /* Bad/other */
+};
 
 static memory_map_entry regions[MAX_REGIONS];
 static unsigned region_count;
@@ -129,4 +140,32 @@ const MemoryRange *memory_region_at(unsigned index) {
     return &usable_regions[index];
   } else
     return 0;
+}
+
+void init_gdt(GdtEntry entries[3]) {
+  GdtEntry first_entry = {0};
+  entries[0] = first_entry;
+
+  GdtEntry kernel_code = {
+      .limit_low = 0xFFFF,
+      .base_low = 0,
+      .base_middle = 0,
+      .access = 0x9A,
+      .limit_high_and_flags = 0xCF,
+      .base_high = 0,
+
+  };
+
+  GdtEntry kernel_data_and_stack = {
+      .limit_low = 0xFFFF,
+      .base_low = 0,
+      .base_middle = 0,
+      .access = 0x92,
+      .limit_high_and_flags = 0xCF,
+      .base_high = 0,
+
+  };
+
+  entries[1] = kernel_code;
+  entries[2] = kernel_data_and_stack;
 }
