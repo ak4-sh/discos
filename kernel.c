@@ -1,4 +1,4 @@
-#include "idt.h"
+#include "interrupts.h"
 #include "mem_utils.h"
 #include "priority_queue.h"
 #include "utils.h"
@@ -67,10 +67,15 @@ void kernel_main(uint32_t magic, uint32_t boot_info_address) {
   };
   _setup_gdt(&gdtr);
   idt_init();
-  if (check_intr_enabled()) {
-    print("IDT loaded, and maskable interrupts are enabled", 7);
-  } else
-    print("IDT loaded and maskable interrupts are disabled", 7);
 
+  if (check_intr_enabled()) {
+    print("IDT loaded, and maskable interrupts are enabled\n", 7);
+  } else
+    print("IDT loaded and maskable interrupts are disabled\n", 7);
+
+  screen_copy();
+
+  _setup_pic();
+  print("PIC setup complete\n", 7);
   screen_copy();
 }

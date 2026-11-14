@@ -62,7 +62,32 @@ _setup_gdt:
 _load_idt:
     movl 4(%esp), %eax
     lidt (%eax)
-    sti
+    ret
+
+.macro pic_write port, value
+    movw $\port, %dx
+    movb $\value, %al
+    outb %al, %dx
+.endm
+
+.globl _setup_pic
+.type _setup_pic, @function
+_setup_pic:
+    pic_write 0x20, 0x11
+    pic_write 0xA0, 0x11
+
+    pic_write 0x21, 0x20
+    pic_write 0xA1, 0x28
+
+    pic_write 0x21, 0x04
+    pic_write 0xA1, 0x02
+
+    pic_write 0x21, 0x01
+    pic_write 0xA1, 0x01
+
+    pic_write 0x21, 0xFF
+    pic_write 0xA1, 0xFF
+
     ret
 
 
