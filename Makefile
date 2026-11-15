@@ -9,7 +9,7 @@ CC = clang --target=i386-unknown-none-elf
 endif
 LD = $(CROSS_COMPILE)ld
 
-ASFLAGS = --32 -march=i386+387
+ASFLAGS = --32 -march=i586
 CFLAGS = -m32 -march=i386 -std=c11 -O2 -Wall -Wextra -Wpedantic \
          -ffreestanding -fno-pie -fno-pic -fno-stack-protector \
          -fno-asynchronous-unwind-tables -fno-unwind-tables \
