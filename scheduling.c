@@ -8,6 +8,13 @@ static unsigned ready_count;
 
 static Thread *current_thread;
 
+int any_thread_running(void) {
+  if (current_thread == NULL) {
+    return 0;
+  } else
+    return 1;
+}
+
 int check_feasibility(int task_count, int period) {
   double utilisation = 0.0;
   int count = 0;

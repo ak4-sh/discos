@@ -115,6 +115,13 @@ _check_fpu:
     ret
 
 
+.global _check_tst
+.type _check_tst, @function
+_check_tst:
+    rdtsc                  # High 32 bits in EDX, low 32 bits in EAX.
+    ret
+
+
 _halt_routine:
 1: 
     cli

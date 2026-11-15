@@ -1,5 +1,7 @@
 #include "threading.h"
+#include "utils.h"
 #include <stddef.h>
+int thread_count = 0;
 
 static void sift_down(Thread **heap, unsigned count, unsigned index) {
   while (index < count / 2) {
@@ -54,4 +56,14 @@ Thread *heap_remove(Thread **heap, unsigned *count) {
 void heapify(Thread **heap, unsigned count) {
   for (unsigned index = count / 2; index > 0; --index)
     sift_down(heap, count, index - 1);
+}
+
+int thread_create(void *stack, void *func, void *args) {
+  uint64_t timestamp = 0;
+
+  timestamp = _check_tst();
+  print("timestamp is: ", 7);
+  print_decimal(timestamp);
+  screen_copy();
+  return 0;
 }
