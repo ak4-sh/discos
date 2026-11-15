@@ -4,9 +4,6 @@
 #include "utils.h"
 #include <stdint.h>
 
-static Thread threads[MAX_THREADS];
-static Thread *ready_heap[MAX_THREADS];
-static unsigned ready_count;
 static GdtEntry gdt_table[3];
 
 static void show_mem_page(unsigned first) {
@@ -85,8 +82,8 @@ void start_interrupts() {
 
 void kernel_main(uint32_t magic, uint32_t boot_info_address) {
   init(magic, boot_info_address);
-  idt_init();
   setup_gdt();
+  idt_init();
   start_interrupts();
 
   if (_check_fpu() == 0) {
