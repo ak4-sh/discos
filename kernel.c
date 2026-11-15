@@ -2,6 +2,7 @@
 #include "mem_utils.h"
 #include "threading.h"
 #include "utils.h"
+#include <stddef.h>
 #include <stdint.h>
 
 static GdtEntry gdt_table[3];
@@ -65,19 +66,8 @@ void setup_gdt() {
 }
 
 void start_interrupts() {
-  if (check_intr_enabled()) {
-    print("IDT loaded, and maskable interrupts are enabled\n", 7);
-  } else
-    print("IDT loaded and maskable interrupts are disabled\n", 7);
-
-  screen_copy();
-
   _setup_pic();
-  print("PIC setup complete\n", 7);
-  screen_copy();
   init_pit();
-  print("PIT enabled and setup\n", 7);
-  screen_copy();
 }
 
 void kernel_main(uint32_t magic, uint32_t boot_info_address) {
@@ -86,8 +76,7 @@ void kernel_main(uint32_t magic, uint32_t boot_info_address) {
   idt_init();
   start_interrupts();
 
-  if (_check_fpu() == 0) {
-    print("FPU detected\n", 7);
+  if (_check_fpu() != 0) {
+    fatal("no fpu found");
   }
-  screen_copy();
 }
