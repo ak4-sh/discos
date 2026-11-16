@@ -1,5 +1,4 @@
 #include "threading.h"
-#include "interrupts.h"
 #include "scheduling.h"
 #include "utils.h"
 #include <stddef.h>
@@ -10,17 +9,29 @@ uint64_t last_timestamp = 0;
 extern uintptr_t fake_initial_context(void *stack_top, void (*entry)(void));
 static _Noreturn void thread_entry(void);
 
+int thread_precedes(const Thread *left, const Thread *right) {
+  Period left_period = left->args->metadata.period;
+  Period right_period = right->args->metadata.period;
+
+  if (left_period == right_period)
+    return left->thread_id < right->thread_id;
+
+  if (right_period == 0 || (left_period != 0 && left_period < right_period))
+    return 1;
+
+  else
+    return 0;
+}
+
 static void sift_down(Thread **heap, unsigned count, unsigned index) {
   while (index < count / 2) {
     unsigned child = 2 * index + 1;
     unsigned right = child + 1;
 
-    if (right < count && heap[right]->args->metadata.priority >
-                             heap[child]->args->metadata.priority)
+    if (right < count && thread_precedes(heap[right], heap[child]))
       child = right;
 
-    if (heap[index]->args->metadata.priority >=
-        heap[child]->args->metadata.priority)
+    if (!thread_precedes(heap[child], heap[index]))
       break;
 
     Thread *thread = heap[index];
@@ -38,8 +49,7 @@ int heap_insert(Thread **heap, unsigned *count, unsigned capacity,
   unsigned index = (*count)++;
   while (index > 0) {
     unsigned parent = (index - 1) / 2;
-    if (heap[parent]->args->metadata.priority >=
-        thread->args->metadata.priority)
+    if (!thread_precedes(thread, heap[parent]))
       break;
 
     heap[index] = heap[parent];
@@ -92,6 +102,11 @@ static _Noreturn void thread_entry(void) {
   thread_exit();
 }
 
+void reset_thread_context(Thread *thread) {
+  thread->stack_pointer = fake_initial_context(
+      (void *)(uintptr_t)thread->original_stack_top, thread_entry);
+}
+
 Thread init_thread(void *stack, ThreadFunction func, void *args) {
   uint64_t timestamp = 0;
   timestamp = _check_tst();
@@ -104,5 +119,7 @@ Thread init_thread(void *stack, ThreadFunction func, void *args) {
       .status = READY,
       .function = (ThreadFunction)func,
   };
+
+  thread.original_stack_top = (StackPointer)stack;
   return thread;
 }

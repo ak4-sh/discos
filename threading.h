@@ -5,7 +5,15 @@
 typedef uint32_t StackPointer;
 typedef uint8_t ThreadPriority;
 typedef uint32_t ThreadID;
-typedef enum { FREE, READY, RUNNING, BLOCKED, TERMINATED } ThreadStatus;
+typedef enum {
+  FREE,
+  READY,
+  RUNNING,
+  BLOCKED,
+  TERMINATED,
+  WAITING
+} ThreadStatus;
+
 typedef uint32_t Period;
 typedef uint32_t Cost;
 typedef void (*ThreadFunction)(void *arg);
@@ -34,6 +42,8 @@ typedef struct {
   ThreadStatus status;
   ThreadFunction function;
   ThreadArgs_t *args;
+  uint64_t next_release_tick;
+  StackPointer original_stack_top;
 } Thread;
 
 /* Returns 1 on success or 0 if the heap is full. */
@@ -47,4 +57,6 @@ Thread *heap_remove(Thread **heap, unsigned *count);
 void heapify(Thread **heap, unsigned count);
 Thread init_thread(void *stack, ThreadFunction func, void *args);
 
+void reset_thread_context(Thread *thread);
+int thread_precedes(const Thread *left, const Thread *right);
 #endif

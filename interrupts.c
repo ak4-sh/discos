@@ -1,5 +1,6 @@
 #include "interrupts.h"
 #include "scheduling.h"
+#include "threading.h"
 #include "utils.h"
 #include <stddef.h>
 
@@ -11,6 +12,8 @@ __attribute__((noreturn)) void exception_handler(void);
 void exception_handler() { _halt_routine(); }
 extern const uintptr_t isr_stub_table[32];
 extern void irq0_stub(void);
+
+static uint64_t ticks = 0;
 
 void idt_init(void) {
   uintptr_t isr_addr;
@@ -61,6 +64,7 @@ void init_pit(void) {
 
 // Called when we have a timer interrupt triggered
 uintptr_t irq0_handler(uintptr_t saved_esp) {
+  ticks++;
   Thread *curr = get_curr_running_thread();
 
   if (curr == NULL)
@@ -68,9 +72,13 @@ uintptr_t irq0_handler(uintptr_t saved_esp) {
   else
     curr->stack_pointer = saved_esp;
 
-  Thread *to_be_run = schedule();
+  Thread *to_be_run = schedule(ticks);
+
   if (curr != NULL && curr->status == TERMINATED) {
-    curr->status = FREE;
+    if (curr->args->metadata.period == 0)
+      curr->status = FREE;
+    else
+      curr->status = WAITING;
   }
 
   if (to_be_run != NULL) {

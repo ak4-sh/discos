@@ -3,7 +3,9 @@
 #include "threading.h"
 
 int check_feasibility(int task_count, int period);
-Thread *schedule(void);
+Thread *schedule(uint64_t ticks);
 Thread *get_curr_running_thread(void);
+Thread **get_ready_heap(void);
+unsigned *get_ready_count(void);
 
 #endif

@@ -8,6 +8,8 @@ static unsigned ready_count;
 
 static Thread *current_thread;
 
+static void release_periodic_threads(uint64_t ticks);
+
 int any_thread_running(void) {
   if (current_thread == NULL) {
     return 0;
@@ -23,8 +25,8 @@ int check_feasibility(int task_count, int period) {
     if (thread_status == READY || thread_status == RUNNING ||
         thread_status == BLOCKED) {
       count++;
-      utilisation = (double)threads[i].args->metadata.cost /
-                    (double)threads[i].args->metadata.period;
+      utilisation += (double)threads[i].args->metadata.cost /
+                     (double)threads[i].args->metadata.period;
     }
   }
 
@@ -48,7 +50,8 @@ int get_free_index(void) {
   return -1;
 }
 
-Thread *schedule(void) {
+Thread *schedule(uint64_t ticks) {
+  release_periodic_threads(ticks);
   Thread *previous = current_thread;
   int previous_can_run = previous != NULL && previous->status == RUNNING;
 
@@ -63,12 +66,15 @@ Thread *schedule(void) {
   }
 
   Thread *candidate = ready_heap[0];
-  if (previous_can_run &&
-      previous->args->metadata.priority >= candidate->args->metadata.priority) {
+  if (previous_can_run && !thread_precedes(candidate, previous))
     return previous;
-  }
-
   Thread *next = heap_remove(ready_heap, &ready_count);
+
+  Period period = next->args->metadata.period;
+
+  if (period != 0 && next->next_release_tick == 0) {
+    next->next_release_tick = ticks + period;
+  }
 
   if (previous_can_run) {
     previous->status = READY;
@@ -79,6 +85,30 @@ Thread *schedule(void) {
   current_thread = next;
   return next;
 }
+
+static void release_periodic_threads(uint64_t ticks) {
+  for (int i = 0; i < MAX_THREADS; ++i) {
+    Thread *thread = &threads[i];
+
+    if (thread->status == FREE || thread->status == TERMINATED ||
+        thread->next_release_tick == 0 || ticks < thread->next_release_tick)
+      continue;
+
+    Period period = thread->args->metadata.period;
+    do {
+      thread->next_release_tick += period;
+    } while (thread->next_release_tick <= ticks);
+
+    if (thread->status == WAITING) {
+      reset_thread_context(thread);
+      thread->status = READY;
+      heap_insert(ready_heap, &ready_count, MAX_THREADS, thread);
+    }
+  }
+}
+
+Thread **get_ready_heap(void) { return ready_heap; }
+unsigned *get_ready_count(void) { return &ready_count; }
 
 int thread_create(void *stack, void *func, void *args) {
   int idx = get_free_index();
