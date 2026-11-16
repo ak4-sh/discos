@@ -11,7 +11,8 @@ typedef enum {
   RUNNING,
   BLOCKED,
   TERMINATED,
-  WAITING
+  WAITING,
+  EXPIRED,
 } ThreadStatus;
 
 typedef uint32_t Period;
@@ -44,6 +45,7 @@ typedef struct {
   ThreadArgs_t *args;
   uint64_t next_release_tick;
   StackPointer original_stack_top;
+  uint64_t remaining_budget;
 } Thread;
 
 /* Returns 1 on success or 0 if the heap is full. */

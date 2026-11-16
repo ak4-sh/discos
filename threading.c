@@ -98,8 +98,11 @@ static _Noreturn void thread_exit(void) {
 
 static _Noreturn void thread_entry(void) {
   Thread *thread = get_curr_running_thread();
-  thread->function(thread->args->args);
-  thread_exit();
+
+  for (;;) {
+    thread->function(thread->args->args);
+    __asm__ volatile("cli; int $0x30; sti" ::: "memory", "cc");
+  }
 }
 
 void reset_thread_context(Thread *thread) {
@@ -120,6 +123,8 @@ Thread init_thread(void *stack, ThreadFunction func, void *args) {
       .function = (ThreadFunction)func,
   };
 
+  thread.remaining_budget = thread.args->metadata.cost;
   thread.original_stack_top = (StackPointer)stack;
+
   return thread;
 }

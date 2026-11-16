@@ -94,13 +94,19 @@ static void release_periodic_threads(uint64_t ticks) {
         thread->next_release_tick == 0 || ticks < thread->next_release_tick)
       continue;
 
+    if (thread->status == EXPIRED && thread == current_thread)
+      continue;
+
     Period period = thread->args->metadata.period;
     do {
       thread->next_release_tick += period;
     } while (thread->next_release_tick <= ticks);
 
-    if (thread->status == WAITING) {
-      reset_thread_context(thread);
+    if (thread->status == WAITING || thread->status == EXPIRED) {
+      if (thread->status == EXPIRED)
+        reset_thread_context(thread);
+
+      thread->remaining_budget = thread->args->metadata.cost;
       thread->status = READY;
       heap_insert(ready_heap, &ready_count, MAX_THREADS, thread);
     }

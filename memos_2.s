@@ -197,6 +197,24 @@ irq0_stub:
     popal
     iret
 
+.globl reschedule_stub
+.type reschedule_stub, @function
+.extern reschedule_handler
+
+reschedule_stub:
+    pushal
+    cld
+# first free position
+# after the reserved IRQs
+    movl %esp, %eax       # Save the frame address before aligning.
+    andl $-16, %esp
+    subl $12, %esp
+    pushl %eax
+    call reschedule_handler
+
+    movl %eax, %esp       # Restore whichever frame C selected.
+    popal
+    iret
 
 .global fake_initial_context
 .type fake_initial_context, @function
