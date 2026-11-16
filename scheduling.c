@@ -55,8 +55,11 @@ Thread *schedule(void) {
   if (ready_count == 0) {
     if (previous_can_run) {
       return previous;
-    } else
+    } else {
+
+      current_thread = NULL;
       return NULL;
+    }
   }
 
   Thread *candidate = ready_heap[0];
