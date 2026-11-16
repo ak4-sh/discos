@@ -1,8 +1,11 @@
 #include "interrupts.h"
+#include "scheduling.h"
 #include "utils.h"
+#include <stddef.h>
 
 __attribute__((aligned(0x10))) static idt_entry_t idt[256];
 static idtr_t idtr;
+static uintptr_t idle_esp;
 
 __attribute__((noreturn)) void exception_handler(void);
 void exception_handler() { _halt_routine(); }
@@ -54,4 +57,24 @@ void init_pit(void) {
   // setting up our frequency for channel 0
   outb(0x40, (uint8_t)(divisor & 0xFF));
   outb(0x40, (uint8_t)((divisor >> 8) & 0xFF)); // High byte
+}
+
+// Called when we have a timer interrupt triggered
+uintptr_t irq0_handler(uintptr_t saved_esp) {
+  Thread *curr = get_curr_running_thread();
+
+  if (curr == NULL)
+    idle_esp = saved_esp;
+  else
+    curr->stack_pointer = saved_esp;
+
+  Thread *to_be_run = schedule();
+  if (to_be_run != NULL && curr->status != TERMINATED) {
+    curr->status = FREE;
+  }
+
+  if (to_be_run != NULL) {
+    return to_be_run->stack_pointer;
+  } else
+    return idle_esp;
 }
