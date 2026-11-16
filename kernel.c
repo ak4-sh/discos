@@ -1,5 +1,6 @@
 #include "interrupts.h"
 #include "mem_utils.h"
+#include "scheduling.h"
 #include "threading.h"
 #include "utils.h"
 #include <stddef.h>
@@ -52,7 +53,6 @@ void init(uint32_t magic, uint32_t boot_info_address) {
   summarize_map(magic, boot_info_address);
   build_graph();
   unsigned first = 0;
-  show_mem_page(first);
 }
 
 void setup_gdt() {
@@ -70,6 +70,35 @@ void start_interrupts() {
   init_pit();
 }
 
+void thread_printer(void *arg) {
+  const Thread *thread = get_curr_running_thread();
+  const ThreadMetadata_t *metadata = &thread->args->metadata;
+  const uint64_t tick = get_ticks();
+  uint8_t color = (uint8_t)thread->thread_id;
+  color = 10 + color;
+
+  // we wnat to avoid a race for control
+  // of the cursor
+  __asm__ volatile("cli" ::: "memory");
+  set_cursor(*(unsigned *)arg * WIDTH);
+  print("<", 7);
+  print("tick: ", 7);
+  print_decimal_colored(tick, color);
+  print(", TID: ", 7);
+  print_decimal_colored(thread->thread_id, color);
+  print(", Cost: ", 7);
+  print_decimal_colored(metadata->cost, color);
+  print(", Period: ", 7);
+  print_decimal_colored(metadata->period, color);
+  print(">", 7);
+  screen_copy();
+
+  __asm__ volatile("sti" ::: "memory");
+
+  for (;;)
+    __asm__ volatile("pause");
+}
+
 void kernel_main(uint32_t magic, uint32_t boot_info_address) {
   init(magic, boot_info_address);
   setup_gdt();
@@ -79,4 +108,26 @@ void kernel_main(uint32_t magic, uint32_t boot_info_address) {
   if (_check_fpu() != 0) {
     fatal("no fpu found");
   }
+
+  clear_screen();
+  print("Rate-monotonic demo", 7);
+  screen_copy();
+
+  static int rows[] = {2, 4, 6, 8};
+
+  static ThreadArgs_t args[] = {
+      {.args = &rows[0], .metadata = {.cost = 10, .period = 40}},
+      {.args = &rows[1], .metadata = {.cost = 20, .period = 120}},
+      {.args = &rows[2], .metadata = {.cost = 60, .period = 400}},
+      {.args = &rows[3], .metadata = {.cost = 80, .period = 360}},
+  };
+  static _Alignas(16) unsigned char demo_stacks[4][4096];
+  thread_create(demo_stacks[0] + sizeof(demo_stacks[0]), (void *)thread_printer,
+                &args[0]);
+  thread_create(demo_stacks[1] + sizeof(demo_stacks[1]), (void *)thread_printer,
+                &args[1]);
+  thread_create(demo_stacks[2] + sizeof(demo_stacks[2]), (void *)thread_printer,
+                &args[2]);
+  thread_create(demo_stacks[3] + sizeof(demo_stacks[3]), (void *)thread_printer,
+                &args[3]);
 }
