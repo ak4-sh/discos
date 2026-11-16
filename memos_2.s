@@ -183,7 +183,21 @@ isr_no_error_stub 31
 
 irq0_stub:
     pushal
+    pushl %ds
+    pushl %es
+    pushl %fs
+    pushl %gs
+    pushl %ss
+
+    movw $0x10, %ax
+    movw %ax, %ds
+    movw %ax, %es
+    movw %ax, %fs
+    movw %ax, %gs
+    movw %ax, %ss
+
     cld
+
     movb $0x20, %al
     outb %al, $0x20
 
@@ -194,6 +208,11 @@ irq0_stub:
     call irq0_handler
 
     movl %eax, %esp       # Restore whichever frame C selected.
+    popl %ss
+    popl %gs
+    popl %fs
+    popl %es
+    popl %ds
     popal
     iret
 
@@ -203,6 +222,19 @@ irq0_stub:
 
 reschedule_stub:
     pushal
+    pushl %ds
+    pushl %es
+    pushl %fs
+    pushl %gs
+    pushl %ss
+
+    movw $0x10, %ax
+    movw %ax, %ds
+    movw %ax, %es
+    movw %ax, %fs
+    movw %ax, %gs
+    movw %ax, %ss
+
     cld
 # first free position
 # after the reserved IRQs
@@ -213,6 +245,11 @@ reschedule_stub:
     call reschedule_handler
 
     movl %eax, %esp       # Restore whichever frame C selected.
+    popl %ss
+    popl %gs
+    popl %fs
+    popl %es
+    popl %ds
     popal
     iret
 
@@ -222,22 +259,28 @@ reschedule_stub:
 fake_initial_context:
     movl 4(%esp), %eax      # High end of the new thread's stack.
     andl $-16, %eax
-    subl $48, %eax          # 12 words, including the fake return slot.
+    subl $68, %eax          # 17 words, including the fake return slot.
 
-    movl $0,  0(%eax)       # EDI
-    movl $0,  4(%eax)       # ESI
-    movl $0,  8(%eax)       # EBP
-    movl $0, 12(%eax)       # ESP slot skipped by popal
-    movl $0, 16(%eax)       # EBX
-    movl $0, 20(%eax)       # EDX
-    movl $0, 24(%eax)       # ECX
-    movl $0, 28(%eax)       # EAX
+    movl $0x10,  0(%eax)    # SS
+    movl $0x10,  4(%eax)    # GS
+    movl $0x10,  8(%eax)    # FS
+    movl $0x10, 12(%eax)    # ES
+    movl $0x10, 16(%eax)    # DS
+
+    movl $0,  20(%eax)       # EDI
+    movl $0,  24(%eax)       # ESI
+    movl $0,  28(%eax)       # EBP
+    movl $0, 32(%eax)       # ESP slot skipped by popal
+    movl $0, 36(%eax)       # EBX
+    movl $0, 40(%eax)       # EDX
+    movl $0, 44(%eax)       # ECX
+    movl $0, 48(%eax)       # EAX
 
     movl 8(%esp), %edx
-    movl %edx, 32(%eax)     # EIP = thread entry routine
-    movl $0x08, 36(%eax)    # CS
-    movl $0x202, 40(%eax)   # EFLAGS, with interrupts enabled
-    movl $0, 44(%eax)       # Fake return slot
+    movl %edx, 52(%eax)     # EIP = thread entry routine
+    movl $0x08, 56(%eax)    # CS
+    movl $0x202, 60(%eax)   # EFLAGS, with interrupts enabled
+    movl $0, 64(%eax)       # Fake return slot
     ret                     # Return the frame address in EAX.
 
 .section .rodata.isr_stub_table, "a"
