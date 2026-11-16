@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 static GdtEntry gdt_table[3];
+static _Alignas(16) unsigned char demo_stacks[MAX_THREADS][4096];
 
 static void show_mem_page(unsigned first) {
   clear_screen();
@@ -74,8 +75,7 @@ void thread_printer(void *arg) {
   const Thread *thread = get_curr_running_thread();
   const ThreadMetadata_t *metadata = &thread->args->metadata;
   const uint64_t tick = get_ticks();
-  uint8_t color = (uint8_t)thread->thread_id;
-  color = 10 + color;
+  uint8_t color = 10 + (uint8_t)thread->thread_id;
 
   // we wnat to avoid a race for control
   // of the cursor
@@ -99,6 +99,29 @@ void thread_printer(void *arg) {
     __asm__ volatile("pause");
 }
 
+void launch_demo(void) {
+  clear_screen();
+  print("Rate-monotonic demo", 7);
+  screen_copy();
+
+  static int rows[] = {4, 6, 8, 10};
+
+  static ThreadArgs_t args[] = {
+      {.args = &rows[0], .metadata = {.cost = 10, .period = 200}},
+      {.args = &rows[1], .metadata = {.cost = 20, .period = 600}},
+      {.args = &rows[2], .metadata = {.cost = 60, .period = 2000}},
+      {.args = &rows[3], .metadata = {.cost = 80, .period = 1800}},
+  };
+  thread_create(demo_stacks[0] + sizeof(demo_stacks[0]), (void *)thread_printer,
+                &args[0]);
+  thread_create(demo_stacks[1] + sizeof(demo_stacks[1]), (void *)thread_printer,
+                &args[1]);
+  thread_create(demo_stacks[2] + sizeof(demo_stacks[2]), (void *)thread_printer,
+                &args[2]);
+  thread_create(demo_stacks[3] + sizeof(demo_stacks[3]), (void *)thread_printer,
+                &args[3]);
+}
+
 void kernel_main(uint32_t magic, uint32_t boot_info_address) {
   init(magic, boot_info_address);
   setup_gdt();
@@ -109,25 +132,5 @@ void kernel_main(uint32_t magic, uint32_t boot_info_address) {
     fatal("no fpu found");
   }
 
-  clear_screen();
-  print("Rate-monotonic demo", 7);
-  screen_copy();
-
-  static int rows[] = {2, 4, 6, 8};
-
-  static ThreadArgs_t args[] = {
-      {.args = &rows[0], .metadata = {.cost = 10, .period = 40}},
-      {.args = &rows[1], .metadata = {.cost = 20, .period = 120}},
-      {.args = &rows[2], .metadata = {.cost = 60, .period = 400}},
-      {.args = &rows[3], .metadata = {.cost = 80, .period = 360}},
-  };
-  static _Alignas(16) unsigned char demo_stacks[4][4096];
-  thread_create(demo_stacks[0] + sizeof(demo_stacks[0]), (void *)thread_printer,
-                &args[0]);
-  thread_create(demo_stacks[1] + sizeof(demo_stacks[1]), (void *)thread_printer,
-                &args[1]);
-  thread_create(demo_stacks[2] + sizeof(demo_stacks[2]), (void *)thread_printer,
-                &args[2]);
-  thread_create(demo_stacks[3] + sizeof(demo_stacks[3]), (void *)thread_printer,
-                &args[3]);
+  launch_demo();
 }
