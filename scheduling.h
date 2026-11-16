@@ -2,7 +2,7 @@
 #define SCHEDULING_H
 #include "threading.h"
 
-int check_feasibility(int task_count, int period);
+int check_feasibility(unsigned task_count, unsigned period);
 Thread *schedule(uint64_t ticks);
 Thread *get_curr_running_thread(void);
 Thread **get_ready_heap(void);

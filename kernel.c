@@ -112,14 +112,18 @@ void launch_demo(void) {
       {.args = &rows[2], .metadata = {.cost = 60, .period = 2000}},
       {.args = &rows[3], .metadata = {.cost = 80, .period = 1800}},
   };
-  thread_create(demo_stacks[0] + sizeof(demo_stacks[0]), (void *)thread_printer,
-                &args[0]);
-  thread_create(demo_stacks[1] + sizeof(demo_stacks[1]), (void *)thread_printer,
-                &args[1]);
-  thread_create(demo_stacks[2] + sizeof(demo_stacks[2]), (void *)thread_printer,
-                &args[2]);
-  thread_create(demo_stacks[3] + sizeof(demo_stacks[3]), (void *)thread_printer,
-                &args[3]);
+  if (thread_create(demo_stacks[0] + sizeof(demo_stacks[0]),
+                    (void *)thread_printer, &args[0]) < 0)
+    fatal("failed to create first thread");
+  if (thread_create(demo_stacks[1] + sizeof(demo_stacks[1]),
+                    (void *)thread_printer, &args[1]) < 0)
+    fatal("failed to create second thread");
+  if (thread_create(demo_stacks[2] + sizeof(demo_stacks[2]),
+                    (void *)thread_printer, &args[2]) < 0)
+    fatal("failed to create third thread");
+  if (thread_create(demo_stacks[3] + sizeof(demo_stacks[3]),
+                    (void *)thread_printer, &args[3]) < 0)
+    fatal("failed to create fourth thread");
 }
 
 void kernel_main(uint32_t magic, uint32_t boot_info_address) {

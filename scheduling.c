@@ -17,21 +17,43 @@ int any_thread_running(void) {
     return 1;
 }
 
-int check_feasibility(int task_count, int period) {
+int check_feasibility(unsigned task_cost, unsigned period) {
+  if (period <= 0)
+    return -1;
+
+  if (task_cost <= 0)
+    return -1;
+
+  if (task_cost > period)
+    return -1;
+
   double utilisation = 0.0;
   int count = 0;
   for (int i = 0; i < MAX_THREADS; i++) {
     ThreadStatus thread_status = threads[i].status;
+
+    if (thread_status == TERMINATED || thread_status == FREE)
+      continue;
+
+    Period period = threads[i].args->metadata.period;
+
+    if (period == 0)
+      continue;
+
     if (thread_status == READY || thread_status == RUNNING ||
-        thread_status == BLOCKED) {
+        thread_status == BLOCKED || thread_status == WAITING ||
+        thread_status == EXPIRED) {
       count++;
       utilisation += (double)threads[i].args->metadata.cost /
                      (double)threads[i].args->metadata.period;
     }
   }
 
-  utilisation += (double)task_count / (double)period;
-  if (utilisation < scheduling_bounds[count + 1]) {
+  if (count >= MAX_THREADS)
+    return -1;
+
+  utilisation += (double)task_cost / (double)period;
+  if (utilisation <= scheduling_bounds[count + 1]) {
     return 0;
   }
 
@@ -120,6 +142,15 @@ int thread_create(void *stack, void *func, void *args) {
   int idx = get_free_index();
   if (idx == -1) {
     return -1;
+  }
+
+  ThreadArgs_t *t_args = args;
+
+  if (t_args->metadata.period != 0) {
+    if (check_feasibility((unsigned)t_args->metadata.cost,
+                          (unsigned)t_args->metadata.period) < 0) {
+      return -1;
+    }
   }
 
   Thread thread = init_thread(stack, (ThreadFunction)func, args);
