@@ -36,6 +36,8 @@ int check_feasibility(int task_count, int period) {
   return -1;
 }
 
+Thread *get_curr_running_thread(void) { return current_thread; }
+
 int get_free_index(void) {
   for (int i = 0; i < MAX_THREADS; i++) {
     if (threads[i].status == FREE) {
