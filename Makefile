@@ -18,7 +18,7 @@ LDFLAGS = -m elf_i386 -T linker.ld --build-id=none -z noexecstack
 OBJECTS = build/memos_2.o build/kernel.o build/threading.o build/mem_utils.o build/utils.o build/interrupts.o build/scheduling.o build/lookup_table.o
 
 QEMU ?= qemu-system-i386
-MEMORY ?= 128
+MEMORY ?= 1024
 IMAGE ?= memos-2.img
 QEMU_FLAGS = -m $(MEMORY) -display cocoa,zoom-to-fit=on
 
