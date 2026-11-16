@@ -46,5 +46,6 @@ void outb(uint16_t port, uint8_t val);
 extern int _check_fpu(void);
 
 extern uint64_t _check_tst(void);
+void print_decimal_colored(uint64_t value, uint8_t color);
 
 #endif

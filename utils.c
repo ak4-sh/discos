@@ -69,6 +69,26 @@ unsigned read_key(void) {
   }
 }
 
+void print_decimal_colored(uint64_t value, uint8_t color) {
+  char digits[21];
+  uint32_t end = 20;
+  digits[end] = '\0';
+  do {
+    uint64_t quotient = 0;
+    uint32_t remainder = 0;
+    for (int bit = 63; bit >= 0; --bit) {
+      remainder = remainder * 2 + (uint32_t)((value >> bit) & 1);
+      if (remainder >= 10) {
+        remainder -= 10;
+        quotient |= 1ULL << bit;
+      }
+    }
+    digits[--end] = (char)('0' + remainder);
+    value = quotient;
+  } while (value);
+  print(&digits[end], color);
+}
+
 void print_decimal(uint64_t value) {
   char digits[21];
   uint32_t end = 20;
