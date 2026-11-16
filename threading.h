@@ -9,6 +9,17 @@ typedef enum { FREE, READY, RUNNING, BLOCKED, TERMINATED } ThreadStatus;
 typedef uint32_t Period;
 typedef uint32_t Cost;
 typedef void (*ThreadFunction)(void *arg);
+typedef struct ThreadMetadata {
+  Period period;
+  Cost cost;
+  ThreadPriority priority;
+} ThreadMetadata_t;
+
+typedef struct ThreadArgs {
+  void *args;
+  ThreadMetadata_t metadata;
+
+} ThreadArgs_t;
 
 enum { MAX_THREADS = 255 };
 
@@ -20,11 +31,9 @@ typedef struct {
 typedef struct {
   ThreadID thread_id;
   StackPointer stack_pointer;
-  ThreadPriority priority;
   ThreadStatus status;
-  Period period;
-  Cost cost;
   ThreadFunction function;
+  ThreadArgs_t *args;
 } Thread;
 
 /* Returns 1 on success or 0 if the heap is full. */
@@ -36,6 +45,6 @@ Thread *heap_remove(Thread **heap, unsigned *count);
 
 /* Builds a max-heap from the first count entries in place. */
 void heapify(Thread **heap, unsigned count);
-int thread_create(void *stack, void *func, void *args);
+Thread init_thread(void *stack, ThreadFunction func, void *args);
 
 #endif

@@ -1,17 +1,21 @@
 #include "threading.h"
 #include "utils.h"
 #include <stddef.h>
-int thread_count = 0;
+static ThreadID next_thread_id = {0};
+
+uint64_t last_timestamp = 0;
 
 static void sift_down(Thread **heap, unsigned count, unsigned index) {
   while (index < count / 2) {
     unsigned child = 2 * index + 1;
     unsigned right = child + 1;
 
-    if (right < count && heap[right]->priority > heap[child]->priority)
+    if (right < count && heap[right]->args->metadata.priority >
+                             heap[child]->args->metadata.priority)
       child = right;
 
-    if (heap[index]->priority >= heap[child]->priority)
+    if (heap[index]->args->metadata.priority >=
+        heap[child]->args->metadata.priority)
       break;
 
     Thread *thread = heap[index];
@@ -29,7 +33,8 @@ int heap_insert(Thread **heap, unsigned *count, unsigned capacity,
   unsigned index = (*count)++;
   while (index > 0) {
     unsigned parent = (index - 1) / 2;
-    if (heap[parent]->priority >= thread->priority)
+    if (heap[parent]->args->metadata.priority >=
+        thread->args->metadata.priority)
       break;
 
     heap[index] = heap[parent];
@@ -58,12 +63,27 @@ void heapify(Thread **heap, unsigned count) {
     sift_down(heap, count, index - 1);
 }
 
-int thread_create(void *stack, void *func, void *args) {
-  uint64_t timestamp = 0;
+uint32_t generate_thread_id(uint64_t timestamp) {
+  uint64_t creation_timestamp = timestamp;
+  while (creation_timestamp <= last_timestamp) {
+    creation_timestamp = _check_tst();
+  }
 
+  last_timestamp = creation_timestamp;
+  return next_thread_id++;
+}
+
+Thread init_thread(void *stack, ThreadFunction func, void *args) {
+  uint64_t timestamp = 0;
   timestamp = _check_tst();
-  print("timestamp is: ", 7);
-  print_decimal(timestamp);
-  screen_copy();
-  return 0;
+  ThreadID tid = generate_thread_id(timestamp);
+  ThreadArgs_t *t_args = args;
+  Thread thread = {
+      .thread_id = tid,
+      .stack_pointer = (StackPointer)stack,
+      .args = t_args,
+      .status = READY,
+      .function = (ThreadFunction)func,
+  };
+  return thread;
 }
