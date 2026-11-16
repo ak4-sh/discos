@@ -69,7 +69,7 @@ uintptr_t irq0_handler(uintptr_t saved_esp) {
     curr->stack_pointer = saved_esp;
 
   Thread *to_be_run = schedule();
-  if (to_be_run != NULL && curr->status != TERMINATED) {
+  if (curr != NULL && curr->status == TERMINATED) {
     curr->status = FREE;
   }
 
