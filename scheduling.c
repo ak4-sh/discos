@@ -23,13 +23,24 @@ int check_feasibility(int task_count, int period) {
     if (thread_status == READY || thread_status == RUNNING ||
         thread_status == BLOCKED) {
       count++;
-      utilisation = (double)threads[i].cost / (double)threads[i].period;
+      utilisation = (double)threads[i].args->metadata.cost /
+                    (double)threads[i].args->metadata.period;
     }
   }
 
   utilisation += (double)task_count / (double)period;
   if (utilisation < scheduling_bounds[count + 1]) {
     return 0;
+  }
+
+  return -1;
+}
+
+int get_free_index(void) {
+  for (int i = 0; i < MAX_THREADS; i++) {
+    if (threads[i].status == FREE) {
+      return i;
+    }
   }
 
   return -1;
@@ -47,7 +58,8 @@ Thread *schedule(void) {
   }
 
   Thread *candidate = ready_heap[0];
-  if (previous_can_run && previous->priority >= candidate->priority) {
+  if (previous_can_run &&
+      previous->args->metadata.priority >= candidate->args->metadata.priority) {
     return previous;
   }
 
@@ -61,4 +73,19 @@ Thread *schedule(void) {
   next->status = RUNNING;
   current_thread = next;
   return next;
+}
+
+int thread_create(void *stack, void *func, void *args) {
+  int idx = get_free_index();
+  if (idx == -1) {
+    return -1;
+  }
+
+  Thread thread = init_thread(stack, (ThreadFunction)func, args);
+
+  threads[idx] = thread;
+  Thread *thread_addr = &threads[idx];
+
+  heap_insert(ready_heap, &ready_count, MAX_THREADS, thread_addr);
+  return thread.thread_id;
 }
