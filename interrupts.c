@@ -16,6 +16,8 @@ extern void reschedule_stub(void);
 
 static uint64_t ticks = 0;
 
+uint64_t get_ticks() { return ticks; }
+
 void idt_init(void) {
   uintptr_t isr_addr;
 

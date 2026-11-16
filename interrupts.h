@@ -37,5 +37,6 @@ void idt_init(void);
 void _setup_pic(void);
 void init_pit(void);
 uintptr_t irq0_handler(uintptr_t saved_esp);
+uint64_t get_ticks();
 
 #endif
