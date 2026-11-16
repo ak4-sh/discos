@@ -31,7 +31,7 @@ _start:
     call kernel_main
 
 .Lhalt:
-    cli
+    sti
     hlt
     jmp .Lhalt
 .size _start, . - _start
@@ -85,8 +85,8 @@ _setup_pic:
     pic_write 0x21, 0x01
     pic_write 0xA1, 0x01
 
-    pic_write 0x21, 0xFF
-    pic_write 0xA1, 0xFF
+    pic_write 0x21, 0xFE    # Unmask IRQ0 on the master PIC.
+    pic_write 0xA1, 0xFF    # Keep all slave PIC IRQs masked.
 
     ret
 
@@ -179,12 +179,48 @@ isr_no_error_stub 31
 
 .globl irq0_stub
 .type irq0_stub, @function
+.extern irq0_handler
+
 irq0_stub:
-    pushl %eax
+    pushal
+    cld
     movb $0x20, %al
     outb %al, $0x20
-    popl %eax
+
+    movl %esp, %eax       # Save the frame address before aligning.
+    andl $-16, %esp
+    subl $12, %esp
+    pushl %eax
+    call irq0_handler
+
+    movl %eax, %esp       # Restore whichever frame C selected.
+    popal
     iret
+
+
+.global fake_initial_context
+.type fake_initial_context, @function
+
+fake_initial_context:
+    movl 4(%esp), %eax      # High end of the new thread's stack.
+    andl $-16, %eax
+    subl $48, %eax          # 12 words, including the fake return slot.
+
+    movl $0,  0(%eax)       # EDI
+    movl $0,  4(%eax)       # ESI
+    movl $0,  8(%eax)       # EBP
+    movl $0, 12(%eax)       # ESP slot skipped by popal
+    movl $0, 16(%eax)       # EBX
+    movl $0, 20(%eax)       # EDX
+    movl $0, 24(%eax)       # ECX
+    movl $0, 28(%eax)       # EAX
+
+    movl 8(%esp), %edx
+    movl %edx, 32(%eax)     # EIP = thread entry routine
+    movl $0x08, 36(%eax)    # CS
+    movl $0x202, 40(%eax)   # EFLAGS, with interrupts enabled
+    movl $0, 44(%eax)       # Fake return slot
+    ret                     # Return the frame address in EAX.
 
 .section .rodata.isr_stub_table, "a"
 .balign 4
