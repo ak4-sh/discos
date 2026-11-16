@@ -1,5 +1,5 @@
 #ifndef LOOKUP_TABLE_H
 #define LOOKUP_TABLE_H
-extern const float scheduling_bounds[256];
+extern const double scheduling_bounds[256];
 
 #endif
