@@ -10,6 +10,9 @@ static Thread *current_thread;
 
 static void release_periodic_threads(uint64_t ticks);
 
+// Check if any threads are currently
+// running. If yes then return 1,
+// else 0
 int any_thread_running(void) {
   if (current_thread == NULL) {
     return 0;
@@ -17,6 +20,16 @@ int any_thread_running(void) {
     return 1;
 }
 
+/*
+ * Check if a new task with given cost and period
+ * can be added to our workload.
+ *
+ * Calculate liu leyland bounds with the new task
+ * and check feasibility with the pre calculated
+ * max bounds table.
+ *
+ * Ignore Terminated and Free tasks in calculation
+ * */
 int check_feasibility(unsigned task_cost, unsigned period) {
   if (period <= 0)
     return -1;
@@ -60,8 +73,10 @@ int check_feasibility(unsigned task_cost, unsigned period) {
   return -1;
 }
 
+// Getter for private var current running thread
 Thread *get_curr_running_thread(void) { return current_thread; }
 
+// Get first index in our backing array
 int get_free_index(void) {
   for (int i = 0; i < MAX_THREADS; i++) {
     if (threads[i].status == FREE) {
@@ -72,6 +87,20 @@ int get_free_index(void) {
   return -1;
 }
 
+/*
+ * Called to schedule the next thread
+ * to be run.
+ *
+ * First we release periodic threads
+ * if any are waiting.
+ *
+ * If any thread in the priority queue
+ * has a higher priority (i.e.) they
+ * have a shorter cost, then those
+ * get priority to run.
+ *
+ * Lower priority tasks are pre-empted
+ * */
 Thread *schedule(uint64_t ticks) {
   release_periodic_threads(ticks);
   Thread *previous = current_thread;
@@ -108,6 +137,17 @@ Thread *schedule(uint64_t ticks) {
   return next;
 }
 
+/*
+ * Check if any periodic tasks
+ * have reached their scheduled launch time.
+ *
+ * If yes, then insert into ready queue.
+ *
+ * If the tasks were WAITING, i.e. they finished
+ * execution before their earlier run's deadline,
+ * then we reset
+ * the TCB to the initial fake context
+ * */
 static void release_periodic_threads(uint64_t ticks) {
   for (int i = 0; i < MAX_THREADS; ++i) {
     Thread *thread = &threads[i];
@@ -135,9 +175,22 @@ static void release_periodic_threads(uint64_t ticks) {
   }
 }
 
+// Getter for ready heap
 Thread **get_ready_heap(void) { return ready_heap; }
+// Getter for count of ready tasks
 unsigned *get_ready_count(void) { return &ready_count; }
 
+/*
+ * Constructor for a new thread.
+ *
+ * Acquire a free index, check if the
+ * task is under our max utilisation bounds.
+ *
+ * If it's feasible to schedule thi stask,
+ * then we initialise a new thread
+ * with the initial fake context and add
+ * to the ready queue
+ * */
 int thread_create(void *stack, void *func, void *args) {
   int idx = get_free_index();
   if (idx == -1) {

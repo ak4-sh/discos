@@ -10,6 +10,8 @@
 
 .section .bss, "aw", @nobits
 .balign 16
+# reserving an initial 32 kib stack
+# for our kernel
 stack_bottom:
 .skip 32768
 stack_top:
@@ -45,6 +47,9 @@ _start:
 .global _load_idt
 .type _load_idt, @function
 
+# routine to setup gdt
+# We pass a pointer to a
+# GDTR
 _setup_gdt:
     movl 4(%esp), %eax          # First C argument: pointer to GDTR operand
     lgdt (%eax)
@@ -59,11 +64,16 @@ _setup_gdt:
     movw %ax, %ss
     ret
 
+# routine to load and setup
+# IDT
 _load_idt:
     movl 4(%esp), %eax
     lidt (%eax)
     ret
 
+# macto to simplify
+# writing a bunch of values
+# to a specified port
 .macro pic_write port, value
     movw $\port, %dx
     movb $\value, %al
@@ -72,6 +82,9 @@ _load_idt:
 
 .globl _setup_pic
 .type _setup_pic, @function
+# setup the master and slave PIC
+# Only unmask IRQ 0
+# TODO: unmask irq 1 if I get time
 _setup_pic:
     pic_write 0x20, 0x11
     pic_write 0xA0, 0x11

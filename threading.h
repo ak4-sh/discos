@@ -2,9 +2,15 @@
 #define THREADING_H
 #include <stdint.h>
 
+// Type alias for stack pointer
 typedef uint32_t StackPointer;
+// Type alias for thread priority
 typedef uint8_t ThreadPriority;
+// type alias for thread id
 typedef uint32_t ThreadID;
+// enum to represent all
+// possible states of
+// our threads
 typedef enum {
   FREE,
   READY,
@@ -15,15 +21,24 @@ typedef enum {
   EXPIRED,
 } ThreadStatus;
 
+// type alias for thread periodicity
 typedef uint32_t Period;
+// type alias for thread cost
 typedef uint32_t Cost;
+// type alias for function pointer to represent
+// a thread's associated function
 typedef void (*ThreadFunction)(void *arg);
+// struct to store
+// all thread metadata
 typedef struct ThreadMetadata {
   Period period;
   Cost cost;
   ThreadPriority priority;
 } ThreadMetadata_t;
 
+// struct for the void pointer
+// passed for the thread args
+// in thread_create
 typedef struct ThreadArgs {
   void *args;
   ThreadMetadata_t metadata;
@@ -32,11 +47,19 @@ typedef struct ThreadArgs {
 
 enum { MAX_THREADS = 255 };
 
-typedef struct {
-  ThreadPriority priority;
-  uint32_t tcb_pointer;
-} HeapNode;
-
+// struct for representing a TCB
+// Contains:
+// - thread_id: monotonically increasing thread id
+// - stack_pointer: reference to current stack pointer for TCB
+// - status: to represent curr status of the thread
+// - function: function associated with the thread
+// - args: args including the function args and thread's cost and period
+// - next_release_tick: used for keeping a track of how much of the assigned
+// budget a thread has consumed
+// - original_stack_top: pointer to original stack's top that the thread was
+// constructed with
+// - remaining_budget: remaining amount of time before the thread has to be
+// stopped
 typedef struct {
   ThreadID thread_id;
   StackPointer stack_pointer;

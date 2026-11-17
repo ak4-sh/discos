@@ -9,6 +9,12 @@ uint64_t last_timestamp = 0;
 extern uintptr_t fake_initial_context(void *stack_top, void (*entry)(void));
 static _Noreturn void thread_entry(void);
 
+/*
+ * Check if left thread
+ * preceeds the right thread.
+ *
+ * return 0 if no, else 1
+ * */
 int thread_precedes(const Thread *left, const Thread *right) {
   Period left_period = left->args->metadata.period;
   Period right_period = right->args->metadata.period;
@@ -23,6 +29,11 @@ int thread_precedes(const Thread *left, const Thread *right) {
     return 0;
 }
 
+/*
+ * Go through priority queue
+ * and rearraange according to
+ * priority order
+ * */
 static void sift_down(Thread **heap, unsigned count, unsigned index) {
   while (index < count / 2) {
     unsigned child = 2 * index + 1;
@@ -41,6 +52,7 @@ static void sift_down(Thread **heap, unsigned count, unsigned index) {
   }
 }
 
+// Insert given taks into ready queue
 int heap_insert(Thread **heap, unsigned *count, unsigned capacity,
                 Thread *thread) {
   if (*count >= capacity)
@@ -59,6 +71,7 @@ int heap_insert(Thread **heap, unsigned *count, unsigned capacity,
   return 1;
 }
 
+// Pop task from ready queue
 Thread *heap_remove(Thread **heap, unsigned *count) {
   if (*count == 0)
     return NULL;
@@ -73,11 +86,18 @@ Thread *heap_remove(Thread **heap, unsigned *count) {
   return top;
 }
 
+// rearrange heap after new element has been
+// inserted
 void heapify(Thread **heap, unsigned count) {
   for (unsigned index = count / 2; index > 0; --index)
     sift_down(heap, count, index - 1);
 }
 
+// Use the TSC register to create
+// monotonically increasing thread IDs
+//
+// If we're still behind previously used timestamp,
+// then busy wait until we arrive at a new timestamp
 uint32_t generate_thread_id(uint64_t timestamp) {
   uint64_t creation_timestamp = timestamp;
   while (creation_timestamp <= last_timestamp) {
@@ -88,14 +108,14 @@ uint32_t generate_thread_id(uint64_t timestamp) {
   return next_thread_id++;
 }
 
-static _Noreturn void thread_exit(void) {
-  __asm__ volatile("cli" ::: "memory");
-  get_curr_running_thread()->status = TERMINATED;
-
-  for (;;)
-    __asm__ volatile("sti; hlt" ::: "memory");
-}
-
+/*
+ * Pause maskable inserts and
+ * execute a thread's assigned function.
+ *
+ * If the worker returns before the assigned
+ * timeout, then we trigger int 30h, i.e. interrupt
+ * 48.
+ * */
 static _Noreturn void thread_entry(void) {
   Thread *thread = get_curr_running_thread();
 
@@ -113,11 +133,17 @@ static _Noreturn void thread_entry(void) {
   }
 }
 
+/*
+ * Reset thread context to initial
+ * fake context
+ * */
 void reset_thread_context(Thread *thread) {
   thread->stack_pointer = fake_initial_context(
       (void *)(uintptr_t)thread->original_stack_top, thread_entry);
 }
 
+// Constructor for creating a new
+// instance of a thread struct
 Thread init_thread(void *stack, ThreadFunction func, void *args) {
   uint64_t timestamp = 0;
   timestamp = _check_tst();
