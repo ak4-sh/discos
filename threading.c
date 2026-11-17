@@ -106,7 +106,7 @@ static _Noreturn void thread_entry(void) {
     print("Active thread: ", 7);
     print_decimal_colored(thread->thread_id, color);
     screen_copy();
-    __asm__ volatile("sti:" ::: "memory", "cc");
+    __asm__ volatile("sti;" ::: "memory", "cc");
 
     thread->function(thread->args->args);
     __asm__ volatile("cli; int $0x30; sti" ::: "memory", "cc");
