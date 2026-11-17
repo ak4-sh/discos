@@ -16,8 +16,20 @@ extern void reschedule_stub(void);
 
 static uint64_t ticks = 0;
 
+// getter for private tick count variable
 uint64_t get_ticks() { return ticks; }
 
+/**
+ * Populate IDT with the addresses to the reserved ISR stubs
+ *
+ *
+ * Also add handler stubs for:
+ * - IRQ 0, i.e. our timer interrupt
+ * - IRQ 48, our custom interrupt that fires whenever
+ *   a task finishes execution before its scheduled
+ *   deadline
+ *
+ * */
 void idt_init(void) {
   uintptr_t isr_addr;
 
@@ -65,6 +77,11 @@ void idt_init(void) {
   _load_idt(&idtr);
 }
 
+/*
+ * Initialise PIT to a frequency of 1kHz,
+ * and set mode to read back command mode
+ *
+ * */
 void init_pit(void) {
   uint32_t divisor = 1193182 / 1000;
   // setting mode of PIC to be read-back command
@@ -74,6 +91,13 @@ void init_pit(void) {
   outb(0x40, (uint8_t)((divisor >> 8) & 0xFF)); // High byte
 }
 
+/*
+ * Getter for timer ticks
+ *
+ * Preserve flag status before disabling maskeable
+ * interrupts, returns the no. of ticks
+ * observed by kernel
+ * */
 uint64_t timer_ticks(void) {
   uint32_t flags;
   __asm__ volatile("pushfl; popl %0; cli" : "=r"(flags)::"memory");
@@ -84,8 +108,18 @@ uint64_t timer_ticks(void) {
   return now;
 }
 
-// called when a function finishes
-// execution before assigned time
+/*
+ * Our handler for reschedule events.
+ *
+ * Fired when we complete a task before its sheduled deadline.
+ *
+ * In these cases if it's a one-time task we mark as terminated.
+ *
+ * Otherwise we mark as WAITING.
+ *
+ * Run `schedule()` so that we can switch to
+ * next task if eligible
+ * */
 uintptr_t reschedule_handler(uintptr_t saved_esp) {
   Thread *curr = get_curr_running_thread();
   if (curr != NULL) {
