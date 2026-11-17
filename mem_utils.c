@@ -18,6 +18,9 @@ static unsigned usable_count;
 static uint64_t total, ram_last;
 static unsigned scale;
 
+// linker bookmarks for the starting and ending
+// addresses of the kernel_start and kernel_end bookmarks
+// in the ELF files
 extern char kernel_start[], kernel_end[];
 
 static void add_usable_range(uint64_t start, uint64_t end) {
@@ -142,6 +145,12 @@ const MemoryRange *memory_region_at(unsigned index) {
     return 0;
 }
 
+/*
+ * Populate GDT with 3 entries:
+ * - reserved null entry
+ * - kernel code segment, selector 0x08
+ * - kernel data and stack: selector 0x10
+ * */
 void init_gdt(GdtEntry entries[3]) {
   GdtEntry first_entry = {0};
   entries[0] = first_entry;

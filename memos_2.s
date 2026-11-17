@@ -90,6 +90,9 @@ _setup_pic:
 
     ret
 
+# routine to check if floating point
+# calculations are possible
+# we check fpu status by querying cr0
 .global _check_fpu
 .type _check_fpu, @function
 _check_fpu:
@@ -220,6 +223,9 @@ irq0_stub:
 .type reschedule_stub, @function
 .extern reschedule_handler
 
+# Routine called when we fire a custom
+# interrupt when a task finishes before
+# its scheduled deadline
 reschedule_stub:
     pushal
     pushl %ds

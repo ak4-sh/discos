@@ -1,3 +1,6 @@
+// Statically calculated bounds for
+// task numbers ranging between
+// 0 and 255.
 const double scheduling_bounds[256] = {
     0,
     1.0,
