@@ -2,6 +2,16 @@
 static uint16_t screen[WIDTH * HEIGHT];
 static unsigned cursor;
 
+// match the hardware cursor position
+// to our internally tracked cursor
+static void update_hardware_cursor(void) {
+  outb(0x3D4, 0x0F); // Select cursor low-byte register
+  outb(0x3D5, (uint8_t)(cursor & 0xFF));
+
+  outb(0x3D4, 0x0E); // Select cursor high-byte register
+  outb(0x3D5, (uint8_t)(cursor >> 8));
+}
+
 void screen_copy(void) {
   volatile uint16_t *vga = (volatile uint16_t *)0xB8000;
   for (unsigned i = 0; i < WIDTH * HEIGHT; ++i)
