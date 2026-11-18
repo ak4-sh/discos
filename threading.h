@@ -49,16 +49,16 @@ enum { MAX_THREADS = 255 };
 
 // struct for representing a TCB
 // Contains:
-// - thread_id: monotonically increasing thread id
-// - stack_pointer: reference to current stack pointer for TCB
-// - status: to represent curr status of the thread
-// - function: function associated with the thread
-// - args: args including the function args and thread's cost and period
-// - next_release_tick: used for keeping a track of how much of the assigned
-// budget a thread has consumed
-// - original_stack_top: pointer to original stack's top that the thread was
+// - `thread_id`: monotonically increasing thread id
+// - `stack_pointer`: reference to current stack pointer for TCB
+// - `status`: to represent curr status of the thread
+// - `function`: function associated with the thread
+// - `args`: args including the function args and thread's cost and period
+// - `next_release_tick`: used for saving the next tick when a task has to be
+// released
+// - `original_stack_top`: pointer to original stack's top that the thread was
 // constructed with
-// - remaining_budget: remaining amount of time before the thread has to be
+// - `remaining_budget`: remaining amount of time before the thread has to be
 // stopped
 typedef struct {
   ThreadID thread_id;

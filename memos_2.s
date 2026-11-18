@@ -277,7 +277,7 @@ reschedule_stub:
 
 fake_initial_context:
     movl 4(%esp), %eax      # High end of the new thread's stack.
-    andl $-16, %eax
+    andl $-16, %eax         # keep 16 byte alignment
     subl $68, %eax          # 17 words, including the fake return slot.
 
     movl $0x10,  0(%eax)    # SS

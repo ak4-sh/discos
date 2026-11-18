@@ -84,7 +84,7 @@ void idt_init(void) {
  * */
 void init_pit(void) {
   uint32_t divisor = 1193182 / 1000;
-  // setting mode of PIC to be square wave mode
+  // setting mode of PIT to be square wave mode
   outb(0x43, 0x36);
   // setting up our frequency for channel 0
   outb(0x40, (uint8_t)(divisor & 0xFF));
