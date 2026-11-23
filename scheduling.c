@@ -191,7 +191,7 @@ unsigned *get_ready_count(void) { return &ready_count; }
  * with the initial fake context and add
  * to the ready queue
  * */
-int thread_create(void *stack, void *func, void *args) {
+int thread_create_rms(void *stack, void *func, void *args) {
   int idx = get_free_index();
   if (idx == -1) {
     return -1;

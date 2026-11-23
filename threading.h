@@ -1,5 +1,6 @@
 #ifndef THREADING_H
 #define THREADING_H
+#include <stdbool.h>
 #include <stdint.h>
 
 // Type alias for stack pointer
@@ -46,6 +47,7 @@ typedef struct ThreadArgs {
 } ThreadArgs_t;
 
 enum { MAX_THREADS = 255 };
+typedef enum { LOW, MEDIUM, HIGH } RrPriority;
 
 // struct for representing a TCB
 // Contains:
@@ -69,6 +71,8 @@ typedef struct {
   uint64_t next_release_tick;
   StackPointer original_stack_top;
   uint64_t remaining_budget;
+  RrPriority rr_priority;
+  bool is_background_task;
 } Thread;
 
 /* Returns 1 on success or 0 if the heap is full. */
