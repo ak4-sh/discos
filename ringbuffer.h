@@ -1,12 +1,10 @@
 #ifndef RINGBUFFER_H
 #define RINGBUFFER_H
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-typedef enum {
-  UINT8,
-  CHAR,
-} RingbufferElementType;
+typedef enum { UINT8, CHAR, THREAD } RingbufferElementType;
 
 typedef struct {
   void *buffer;
@@ -18,11 +16,12 @@ typedef struct {
   RingbufferElementType type;
 } RingBuffer;
 
-uint8_t rb_init(RingBuffer *rb, size_t capacity, size_t element_size,
-                void *buffer);
-uint8_t rb_is_full(const RingBuffer *rb);
-uint8_t rb_is_empty(const RingBuffer *rb);
-int push(RingBuffer *rb, const void *item);
-int pop(RingBuffer *rb, void *res);
+bool rb_init(RingBuffer *rb, size_t capacity, size_t element_size, void *buffer,
+             RingbufferElementType type);
+bool rb_is_full(const RingBuffer *rb);
+bool rb_is_empty(const RingBuffer *rb);
+bool push(RingBuffer *rb, const void *item);
+bool pop(RingBuffer *rb, void *res);
+bool peek(RingBuffer *rb, void *res);
 
 #endif
