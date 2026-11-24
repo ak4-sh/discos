@@ -15,7 +15,13 @@ static RingBuffer medium_rb = {0};
 static RingBuffer high_rb = {0};
 
 static Thread *current_thread;
-enum { RR_TICKS = 1000 };
+enum { RR_TICKS = 500 };
+
+/* Queue weights are 4:2:1; each queue rotates its own threads FIFO. */
+static const RrPriority queue_cycle[] = {HIGH,   HIGH,   HIGH, HIGH,
+                                         MEDIUM, MEDIUM, LOW};
+enum { CYCLE_LENGTH = sizeof(queue_cycle) / sizeof(queue_cycle[0]) };
+static unsigned cycle_index;
 
 Thread *get_curr_running_thread(void) { return current_thread; }
 
@@ -33,6 +39,7 @@ void scheduler_init(void) {
     high_priority_threads[i] = (Thread){0};
   }
   current_thread = NULL;
+  cycle_index = 0;
 }
 
 static bool pop_and_return_thread(RrPriority priority, Thread **res) {
@@ -75,11 +82,8 @@ Thread *schedule(uint64_t ticks) {
   bool previous_can_run = previous != NULL && previous->status == RUNNING;
 
   if (previous_can_run) {
-    bool higher_ready =
-        (previous->rr_priority < HIGH && !rb_is_empty(&high_rb)) ||
-        (previous->rr_priority < MEDIUM && !rb_is_empty(&medium_rb));
-
-    if (previous->remaining_budget > 0 && !higher_ready)
+    /* Preserve the selected queue's turn, even if higher work arrives. */
+    if (previous->remaining_budget > 0)
       return previous;
 
     RingBuffer *queue;
@@ -105,9 +109,15 @@ Thread *schedule(uint64_t ticks) {
     previous->status = READY;
   }
 
-  if (!pop_and_return_thread(HIGH, &candidate) ||
-      !pop_and_return_thread(MEDIUM, &candidate) ||
-      !pop_and_return_thread(LOW, &candidate)) {
+  /* Empty queues surrender their turns; inspect at most one full cycle. */
+  for (unsigned i = 0; i < CYCLE_LENGTH; ++i) {
+    RrPriority priority = queue_cycle[cycle_index];
+    cycle_index = (cycle_index + 1) % CYCLE_LENGTH;
+    if (!pop_and_return_thread(priority, &candidate))
+      break;
+  }
+
+  if (candidate != NULL) {
     candidate->status = RUNNING;
     candidate->remaining_budget = RR_TICKS;
   }

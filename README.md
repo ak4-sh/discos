@@ -119,7 +119,11 @@ create threads with `thread_create()`, and let the common interrupt handlers cal
 `scheduler_tick()`, `scheduler_thread_exit()`, and `schedule(ticks)`.
 Scheduler calls and thread creation require interrupts to be disabled.
 `ThreadArgs_t.metadata` supplies RMS period/cost; `ThreadArgs_t.priority` supplies
-RR priority. RR ignores RMS metadata and uses a 10-tick quantum (about 10 ms).
+RR priority. RR ignores RMS metadata and uses weighted round robin between
+queues: four high turns, two medium turns, then one low turn. Empty queues are
+skipped, and each queue rotates its threads FIFO. A higher-priority arrival does
+not interrupt an active slice. The current quantum is 1000 ticks (about one
+second at the 1 kHz timer rate).
 
 ### Run
 

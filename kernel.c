@@ -81,18 +81,16 @@ void thread_printer(void *arg) {
 
   for (;;) {
 
-    const uint64_t tick = get_ticks();
     __asm__ volatile("cli" ::: "memory");
+    const uint64_t tick = get_ticks();
     set_cursor(*(unsigned *)arg * WIDTH);
     print("<", 7);
     print("tick: ", 7);
     print_decimal_colored(tick, color);
     print(", TID: ", 7);
     print_decimal_colored(thread->thread_id, color);
-    print(", Cost: ", 7);
-    print_decimal_colored(metadata->cost, color);
-    print(", Period: ", 7);
-    print_decimal_colored(metadata->period, color);
+    print(", Priority: ", 7);
+    print_decimal_colored(thread->rr_priority, color);
     print(">", 7);
     set_cursor(2 * WIDTH);
     print("Active thread: ", 7);
@@ -108,19 +106,25 @@ void launch_demo(void) {
   print("Scheduler demo", 7);
   screen_copy();
 
-  static int rows[] = {4, 6, 8, 10};
+  static int rows[] = {4, 6, 8, 10, 12, 14};
 
   static ThreadArgs_t args[] = {
       {.args = &rows[0],
-       .priority = MEDIUM,
+       .priority = LOW,
        .metadata = {.cost = 10, .period = 200}},
       {.args = &rows[1],
+       .priority = LOW,
+       .metadata = {.cost = 10, .period = 200}},
+      {.args = &rows[2],
        .priority = MEDIUM,
        .metadata = {.cost = 20, .period = 600}},
-      {.args = &rows[2],
+      {.args = &rows[3],
+       .priority = MEDIUM,
+       .metadata = {.cost = 20, .period = 600}},
+      {.args = &rows[4],
        .priority = HIGH,
        .metadata = {.cost = 60, .period = 2000}},
-      {.args = &rows[3],
+      {.args = &rows[5],
        .priority = HIGH,
        .metadata = {.cost = 80, .period = 1800}},
   };
@@ -135,6 +139,12 @@ void launch_demo(void) {
     fatal("failed to create third thread");
   if (thread_create(demo_stacks[3] + sizeof(demo_stacks[3]), thread_printer,
                     &args[3]) < 0)
+    fatal("failed to create fourth thread");
+  if (thread_create(demo_stacks[4] + sizeof(demo_stacks[4]), thread_printer,
+                    &args[4]) < 0)
+    fatal("failed to create fourth thread");
+  if (thread_create(demo_stacks[5] + sizeof(demo_stacks[5]), thread_printer,
+                    &args[5]) < 0)
     fatal("failed to create fourth thread");
 }
 
