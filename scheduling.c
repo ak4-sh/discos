@@ -1,5 +1,6 @@
 #ifdef RMS_SCHEDULING
 #include "lookup_table.h"
+#include "scheduling.h"
 #include "threading.h"
 #include <stddef.h>
 
@@ -11,14 +12,31 @@ static Thread *current_thread;
 
 static void release_periodic_threads(uint64_t ticks);
 
-// Check if any threads are currently
-// running. If yes then return 1,
-// else 0
-int any_thread_running(void) {
-  if (current_thread == NULL) {
-    return 0;
-  } else
-    return 1;
+void scheduler_init(void) {
+  for (int i = 0; i < MAX_THREADS; ++i) {
+    threads[i] = (Thread){0};
+    ready_heap[i] = NULL;
+  }
+  ready_count = 0;
+  current_thread = NULL;
+}
+
+void scheduler_tick(void) {
+  if (current_thread == NULL || current_thread->status != RUNNING)
+    return;
+  if (current_thread->remaining_budget > 0)
+    --current_thread->remaining_budget;
+  if (current_thread->remaining_budget == 0)
+    current_thread->status = current_thread->args->metadata.period == 0
+                                 ? TERMINATED : EXPIRED;
+}
+
+void scheduler_thread_exit(void) {
+  if (current_thread != NULL) {
+    current_thread->status = current_thread->args->metadata.period == 0
+                                 ? TERMINATED : WAITING;
+    current_thread->remaining_budget = 0;
+  }
 }
 
 /*
@@ -31,7 +49,7 @@ int any_thread_running(void) {
  *
  * Ignore Terminated and Free tasks in calculation
  * */
-int check_feasibility(unsigned task_cost, unsigned period) {
+static int check_feasibility(unsigned task_cost, unsigned period) {
   if (period <= 0)
     return -1;
 
@@ -78,7 +96,7 @@ int check_feasibility(unsigned task_cost, unsigned period) {
 Thread *get_curr_running_thread(void) { return current_thread; }
 
 // Get first index in our backing array
-int get_free_index(void) {
+static int get_free_index(void) {
   for (int i = 0; i < MAX_THREADS; i++) {
     if (threads[i].status == FREE) {
       return i;
@@ -176,11 +194,6 @@ static void release_periodic_threads(uint64_t ticks) {
   }
 }
 
-// Getter for ready heap
-Thread **get_ready_heap(void) { return ready_heap; }
-// Getter for count of ready tasks
-unsigned *get_ready_count(void) { return &ready_count; }
-
 /*
  * Constructor for a new thread.
  *
@@ -192,7 +205,9 @@ unsigned *get_ready_count(void) { return &ready_count; }
  * with the initial fake context and add
  * to the ready queue
  * */
-int thread_create_rms(void *stack, void *func, void *args) {
+int thread_create(void *stack, ThreadFunction func, ThreadArgs_t *args) {
+  if (stack == NULL || func == NULL || args == NULL)
+    return -1;
   int idx = get_free_index();
   if (idx == -1) {
     return -1;
@@ -207,8 +222,9 @@ int thread_create_rms(void *stack, void *func, void *args) {
     }
   }
 
-  Thread thread = init_thread(stack, (ThreadFunction)func, args);
+  Thread thread = init_thread(stack, func, args);
 
+  thread.remaining_budget = t_args->metadata.cost;
   threads[idx] = thread;
   Thread *thread_addr = &threads[idx];
 

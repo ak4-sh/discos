@@ -103,6 +103,24 @@ make clean
 make
 ```
 
+### Scheduler selection
+
+Round robin is the default. Select either implementation at build or boot:
+
+```sh
+make SCHEDULER=rr
+make SCHEDULER=rms
+make run-kernel SCHEDULER=rr
+```
+
+Each implementation has its own build directory, so switching does not require
+`make clean`. Both implement `scheduling.h`: initialize with `scheduler_init()`,
+create threads with `thread_create()`, and let the common interrupt handlers call
+`scheduler_tick()`, `scheduler_thread_exit()`, and `schedule(ticks)`.
+Scheduler calls and thread creation require interrupts to be disabled.
+`ThreadArgs_t.metadata` supplies RMS period/cost; `ThreadArgs_t.priority` supplies
+RR priority. RR ignores RMS metadata and uses a 10-tick quantum (about 10 ms).
+
 ### Run
 
 Build and boot the current kernel directly in QEMU:

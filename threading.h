@@ -45,12 +45,8 @@ typedef enum { LOW, MEDIUM, HIGH } RrPriority;
 // in thread_create
 typedef struct ThreadArgs {
   void *args;
-#ifdef RMS_SCHEDULING
-  ThreadMetadata_t metadata;
-#endif
-#ifdef RR_SCHEDULING
-  RrPriority priority;
-#endif
+  ThreadMetadata_t metadata; /* RMS period and execution cost. */
+  RrPriority priority;       /* RR priority class. */
 } ThreadArgs_t;
 
 // struct for representing a TCB

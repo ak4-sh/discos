@@ -15,26 +15,11 @@ static RingBuffer medium_rb = {0};
 static RingBuffer high_rb = {0};
 
 static Thread *current_thread;
-static RrPriority priorities[] = {LOW, MEDIUM, HIGH};
-const int RR_TICKS = 10;
+enum { RR_TICKS = 1000 };
 
 Thread *get_curr_running_thread(void) { return current_thread; }
 
-/*
- * My thoughts on the basic design
- *
- * We maintain 3 seperate queues for tasks,
- * with dedicated queues for each priority.
- *
- *
- * If a high priority task is waiting, and
- * it supercedes the priority of the current task,
- * or if its thread id is smaller than the current task
- * then we  pre empt the currently rnning task,
- * update statuses etc and return
- * */
-
-void rr_init(void) {
+void scheduler_init(void) {
   static Thread *low_queue[MAX_THREADS + 1];
   static Thread *medium_queue[MAX_THREADS + 1];
   static Thread *high_queue[MAX_THREADS + 1];
@@ -42,10 +27,15 @@ void rr_init(void) {
   rb_init(&high_rb, MAX_THREADS, sizeof(Thread *), high_queue, THREAD);
   rb_init(&medium_rb, MAX_THREADS, sizeof(Thread *), medium_queue, THREAD);
 
+  for (int i = 0; i < MAX_THREADS; ++i) {
+    low_priority_threads[i] = (Thread){0};
+    medium_priority_threads[i] = (Thread){0};
+    high_priority_threads[i] = (Thread){0};
+  }
   current_thread = NULL;
 }
 
-bool pop_and_return_thread(RrPriority priority, Thread **res) {
+static bool pop_and_return_thread(RrPriority priority, Thread **res) {
   RingBuffer *rb;
 
   switch (priority) {
@@ -65,54 +55,16 @@ bool pop_and_return_thread(RrPriority priority, Thread **res) {
   return pop(rb, res);
 }
 
-bool get_higher_priority_task(RrPriority previous_priority, Thread **res) {
-  switch (previous_priority) {
-  case HIGH:
-    return true;
-
-  case MEDIUM:
-    if (!rb_is_empty(&high_rb)) {
-      if (!pop(&high_rb, res)) {
-        return false;
-      } else
-        return true;
-    } else
-      return true;
-
-  case LOW:
-    if (!rb_is_empty(&high_rb)) {
-      if (!pop(&high_rb, res)) {
-        return false;
-      } else
-        return true;
-    }
-    if (!rb_is_empty(&medium_rb)) {
-      if (!pop(&medium_rb, res)) {
-        return false;
-      } else
-        return true;
-    }
-    break;
-  }
-  return true;
+void scheduler_tick(void) {
+  if (current_thread != NULL && current_thread->status == RUNNING &&
+      current_thread->remaining_budget > 0)
+    --current_thread->remaining_budget;
 }
 
-void enqueue_current_thread(void) {
-  if (current_thread == NULL) {
-    return;
-  }
-
-  RrPriority priority = current_thread->rr_priority;
-  switch (priority) {
-  case HIGH:
-    push(&high_rb, &current_thread);
-    break;
-  case MEDIUM:
-    push(&medium_rb, &current_thread);
-    break;
-  case LOW:
-    push(&low_rb, &current_thread);
-    break;
+void scheduler_thread_exit(void) {
+  if (current_thread != NULL) {
+    current_thread->status = TERMINATED;
+    current_thread->remaining_budget = 0;
   }
 }
 
@@ -189,7 +141,9 @@ static int get_free_index(RrPriority priority) {
   return -1;
 }
 
-int thread_create_rr(void *stack, void *func, void *args) {
+int thread_create(void *stack, ThreadFunction func, ThreadArgs_t *args) {
+  if (stack == NULL || func == NULL || args == NULL)
+    return -1;
   ThreadArgs_t *t_args = args;
   int idx;
 
@@ -197,7 +151,7 @@ int thread_create_rr(void *stack, void *func, void *args) {
   if (idx == -1)
     return idx;
 
-  Thread thread = init_thread(stack, (ThreadFunction)func, args);
+  Thread thread = init_thread(stack, func, args);
   thread.rr_priority = t_args->priority;
 
   Thread *threads;

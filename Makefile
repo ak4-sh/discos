@@ -15,14 +15,27 @@ CFLAGS = -m32 -march=i386 -std=c11 -O2 -Wall -Wextra -Wpedantic \
          -fno-asynchronous-unwind-tables -fno-unwind-tables \
          -mno-mmx -mno-sse -mno-sse2
 LDFLAGS = -m elf_i386 -T linker.ld --build-id=none -z noexecstack
-OBJECTS = build/memos_2.o build/kernel.o build/threading.o build/mem_utils.o build/utils.o build/interrupts.o build/scheduling.o build/lookup_table.o build/ringbuffer.o
+SCHEDULER ?= rr
+ifeq ($(SCHEDULER),rr)
+SCHEDULER_SOURCE = rr_priority_scheduling
+CPPFLAGS += -DRR_SCHEDULING
+else ifeq ($(SCHEDULER),rms)
+SCHEDULER_SOURCE = scheduling
+CPPFLAGS += -DRMS_SCHEDULING
+else
+$(error Unknown scheduler '$(SCHEDULER)'; choose rr or rms)
+endif
+
+BUILD_DIR = build/$(SCHEDULER)
+SOURCES = memos_2 kernel threading mem_utils utils interrupts lookup_table ringbuffer $(SCHEDULER_SOURCE)
+OBJECTS = $(addprefix $(BUILD_DIR)/,$(addsuffix .o,$(SOURCES)))
 
 QEMU ?= qemu-system-i386
 MEMORY ?= 1024
 IMAGE ?= memos-2.img
 QEMU_FLAGS = -m $(MEMORY) -display cocoa,zoom-to-fit=on
 
-.PHONY: all clean run run-kernel
+.PHONY: all clean run run-kernel FORCE
 all: kernel.elf
 
 # Boot the static exported image independently of the source build.
@@ -33,16 +46,16 @@ run:
 run-kernel: kernel.elf
 	$(QEMU) $(QEMU_FLAGS) -kernel kernel.elf
 
-kernel.elf: $(OBJECTS) linker.ld
+kernel.elf: $(OBJECTS) linker.ld FORCE
 	$(LD) $(LDFLAGS) -o $@ $(OBJECTS)
 
-build/%.o: %.s | build
+$(BUILD_DIR)/%.o: %.s | $(BUILD_DIR)
 	$(AS) $(ASFLAGS) -o $@ $<
 
-build/%.o: %.c | build
+$(BUILD_DIR)/%.o: %.c | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
 
-build:
+$(BUILD_DIR):
 	mkdir -p $@
 
 clean:

@@ -3,9 +3,6 @@
 #include "utils.h"
 #include <stddef.h>
 static ThreadID next_thread_id = {0};
-#ifdef RR_SCHEDULING
-#include "rr_priority_scheduling.h"
-#endif
 
 uint64_t last_timestamp = 0;
 
@@ -126,14 +123,6 @@ static _Noreturn void thread_entry(void) {
   Thread *thread = get_curr_running_thread();
 
   for (;;) {
-    __asm__ volatile("cli;" ::: "memory", "cc");
-    set_cursor(2 * WIDTH);
-    uint8_t color = 10 + (uint8_t)thread->thread_id;
-    print("Active thread: ", 7);
-    print_decimal_colored(thread->thread_id, color);
-    screen_copy();
-    __asm__ volatile("sti;" ::: "memory", "cc");
-
     thread->function(thread->args->args);
     __asm__ volatile("cli; int $0x30; sti" ::: "memory", "cc");
   }
@@ -163,9 +152,6 @@ Thread init_thread(void *stack, ThreadFunction func, void *args) {
       .function = (ThreadFunction)func,
   };
 
-#ifdef RMS_SCHEDULING
-  thread.remaining_budget = thread.args->metadata.cost;
-#endif
   thread.original_stack_top = (StackPointer)stack;
 
   return thread;
