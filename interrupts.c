@@ -4,13 +4,39 @@
 #include "utils.h"
 #include <stddef.h>
 
-
 __attribute__((aligned(0x10))) static idt_entry_t idt[256];
 static idtr_t idtr;
 static uintptr_t idle_esp;
 
 __attribute__((noreturn)) void exception_handler(void);
 void exception_handler() { _halt_routine(); }
+
+__attribute__((noreturn)) void
+page_fault_handler(uint32_t address, uint32_t error, uint32_t instruction);
+
+void page_fault_handler(uint32_t address, uint32_t error,
+                        uint32_t instruction) {
+  clear_screen();
+  print("PAGE FAULT\n", 12);
+  print("Virtual address (CR2): ", 7);
+  print_hex(address);
+  print("\nInstruction (EIP): ", 7);
+  print_hex(instruction);
+  print("\nError code: ", 7);
+  print_hex(error);
+  print("\nCause: ", 7);
+  print((error & 1u) ? "protection violation" : "page not present", 7);
+  print("\nAccess: ", 7);
+  print((error & 2u) ? "write" : "read", 7);
+  print("\nPrivilege: ", 7);
+  print((error & 4u) ? "user" : "supervisor", 7);
+  if (error & 8u)
+    print("\nReserved paging bit was set", 12);
+  print("\nCPU halted.\n", 7);
+  screen_copy();
+  _halt_routine();
+}
+
 extern const uintptr_t isr_stub_table[32];
 extern void irq0_stub(void);
 extern void reschedule_stub(void);

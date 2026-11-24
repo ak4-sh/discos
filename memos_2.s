@@ -197,7 +197,22 @@ isr_error_stub    10
 isr_error_stub    11
 isr_error_stub    12
 isr_error_stub    13
-isr_error_stub    14
+# Page faults push an error code followed by the saved EIP, CS and EFLAGS.
+# This handler never returns, so no register restoration is needed.
+isr_stub_14:
+    cli
+    cld
+    mov %cr2, %eax
+    mov (%esp), %ecx
+    mov 4(%esp), %edx
+    and $-16, %esp
+    sub $4, %esp
+    push %edx
+    push %ecx
+    push %eax
+    call page_fault_handler
+    ud2
+
 isr_no_error_stub 15
 isr_no_error_stub 16
 isr_error_stub    17
