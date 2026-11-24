@@ -1,3 +1,4 @@
+#ifdef RMS_SCHEDULING
 #include "lookup_table.h"
 #include "threading.h"
 #include <stddef.h>
@@ -214,3 +215,5 @@ int thread_create_rms(void *stack, void *func, void *args) {
   heap_insert(ready_heap, &ready_count, MAX_THREADS, thread_addr);
   return thread.thread_id;
 }
+
+#endif

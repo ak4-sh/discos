@@ -1,3 +1,4 @@
+#ifdef RR_SCHEDULING
 #include "rr_priority_scheduling.h"
 #include "ringbuffer.h"
 #include "scheduling.h"
@@ -17,6 +18,8 @@ static Thread *current_thread;
 static RrPriority priorities[] = {LOW, MEDIUM, HIGH};
 const int RR_TICKS = 10;
 
+Thread *get_curr_running_thread(void) { return current_thread; }
+
 /*
  * My thoughts on the basic design
  *
@@ -31,7 +34,7 @@ const int RR_TICKS = 10;
  * update statuses etc and return
  * */
 
-void init() {
+void rr_init(void) {
   static Thread *low_queue[MAX_THREADS + 1];
   static Thread *medium_queue[MAX_THREADS + 1];
   static Thread *high_queue[MAX_THREADS + 1];
@@ -113,7 +116,8 @@ void enqueue_current_thread(void) {
   }
 }
 
-Thread *schedule_rr(void) {
+Thread *schedule(uint64_t ticks) {
+  (void)ticks;
   Thread *previous = current_thread;
   Thread *candidate = NULL;
   bool previous_can_run = previous != NULL && previous->status == RUNNING;
@@ -159,3 +163,72 @@ Thread *schedule_rr(void) {
   current_thread = candidate;
   return current_thread;
 }
+
+static int get_free_index(RrPriority priority) {
+  Thread *threads;
+
+  switch (priority) {
+  case HIGH:
+    threads = high_priority_threads;
+    break;
+  case MEDIUM:
+    threads = medium_priority_threads;
+    break;
+  case LOW:
+    threads = low_priority_threads;
+    break;
+  default:
+    return -1;
+  }
+
+  for (int i = 0; i < MAX_THREADS; i++) {
+    if (threads[i].status == FREE) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+int thread_create_rr(void *stack, void *func, void *args) {
+  ThreadArgs_t *t_args = args;
+  int idx;
+
+  idx = get_free_index(t_args->priority);
+  if (idx == -1)
+    return idx;
+
+  Thread thread = init_thread(stack, (ThreadFunction)func, args);
+  thread.rr_priority = t_args->priority;
+
+  Thread *threads;
+  RingBuffer *rb;
+  switch (thread.rr_priority) {
+  case HIGH:
+    threads = high_priority_threads;
+    rb = &high_rb;
+    break;
+
+  case MEDIUM:
+    threads = medium_priority_threads;
+    rb = &medium_rb;
+    break;
+  case LOW:
+    threads = low_priority_threads;
+    rb = &low_rb;
+    break;
+  default:
+    return -1;
+  }
+
+  threads[idx] = thread;
+  Thread *thread_addr = &threads[idx];
+
+  bool err = push(rb, &thread_addr);
+  if (err) {
+    threads[idx].status = FREE;
+    return -1;
+  }
+
+  return thread.thread_id;
+}
+#endif

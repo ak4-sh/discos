@@ -3,6 +3,9 @@
 #include "utils.h"
 #include <stddef.h>
 static ThreadID next_thread_id = {0};
+#ifdef RR_SCHEDULING
+#include "rr_priority_scheduling.h"
+#endif
 
 uint64_t last_timestamp = 0;
 
@@ -15,6 +18,7 @@ static _Noreturn void thread_entry(void);
  *
  * return 0 if no, else 1
  * */
+#ifdef RMS_SCHEDULING
 int thread_precedes(const Thread *left, const Thread *right) {
   Period left_period = left->args->metadata.period;
   Period right_period = right->args->metadata.period;
@@ -93,6 +97,8 @@ void heapify(Thread **heap, unsigned count) {
     sift_down(heap, count, index - 1);
 }
 
+#endif
+
 // Use the TSC register to create
 // monotonically increasing thread IDs
 //
@@ -157,7 +163,9 @@ Thread init_thread(void *stack, ThreadFunction func, void *args) {
       .function = (ThreadFunction)func,
   };
 
+#ifdef RMS_SCHEDULING
   thread.remaining_budget = thread.args->metadata.cost;
+#endif
   thread.original_stack_top = (StackPointer)stack;
 
   return thread;

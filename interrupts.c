@@ -4,6 +4,10 @@
 #include "utils.h"
 #include <stddef.h>
 
+#ifdef RR_SCHEDULING
+#include "rr_priority_scheduling.h"
+#endif
+
 __attribute__((aligned(0x10))) static idt_entry_t idt[256];
 static idtr_t idtr;
 static uintptr_t idle_esp;
@@ -108,19 +112,9 @@ uint64_t timer_ticks(void) {
   return now;
 }
 
-/*
- * Our handler for reschedule events.
- *
- * Fired when we complete a task before its sheduled deadline.
- *
- * In these cases if it's a one-time task we mark as terminated.
- *
- * Otherwise we mark as WAITING.
- *
- * Run `schedule()` so that we can switch to
- * next task if eligible
- * */
-uintptr_t reschedule_handler(uintptr_t saved_esp) {
+#ifdef RMS_SCHEDULING
+
+uintptr_t reschedule_handler_rms(uintptr_t saved_esp) {
   Thread *curr = get_curr_running_thread();
   if (curr != NULL) {
     if (curr->args->metadata.period == 0)
@@ -147,8 +141,7 @@ uintptr_t reschedule_handler(uintptr_t saved_esp) {
     return idle_esp;
 }
 
-// Called when we have a timer interrupt triggered
-uintptr_t irq0_handler(uintptr_t saved_esp) {
+uintptr_t irq0_rms_handler(uintptr_t saved_esp) {
   ticks++;
   Thread *curr = get_curr_running_thread();
 
@@ -179,4 +172,86 @@ uintptr_t irq0_handler(uintptr_t saved_esp) {
     return to_be_run->stack_pointer;
   } else
     return idle_esp;
+}
+#endif
+
+#ifdef RR_SCHEDULING
+uintptr_t irq0_rr_handler(uintptr_t saved_esp) {
+  ticks++;
+  Thread *curr = get_curr_running_thread();
+
+  if (curr != NULL && curr->status == RUNNING) {
+    if (curr->remaining_budget > 0)
+      curr->remaining_budget--;
+  }
+  if (curr == NULL)
+    idle_esp = saved_esp;
+  else
+    curr->stack_pointer = saved_esp;
+
+  Thread *to_be_run = schedule(ticks);
+
+  if (curr != NULL && curr->status == TERMINATED)
+    curr->status = FREE;
+  if (to_be_run != NULL) {
+    return to_be_run->stack_pointer;
+  } else
+    return idle_esp;
+}
+
+uintptr_t reschedule_handler_rr(uintptr_t saved_esp) {
+  Thread *curr = get_curr_running_thread();
+  if (curr != NULL) {
+    curr->status = TERMINATED;
+    curr->remaining_budget = 0;
+  }
+
+  if (curr == NULL)
+    idle_esp = saved_esp;
+  else
+    curr->stack_pointer = saved_esp;
+
+  Thread *to_be_run = schedule(ticks);
+
+  if (curr != NULL && curr->status == TERMINATED)
+    curr->status = FREE;
+
+  if (to_be_run != NULL) {
+    return to_be_run->stack_pointer;
+  } else
+    return idle_esp;
+}
+#endif
+
+/*
+ * Our handler for reschedule events.
+ *
+ * Fired when we complete a task before its sheduled deadline.
+ *
+ * In these cases if it's a one-time task we mark as terminated.
+ *
+ * Otherwise we mark as WAITING.
+ *
+ * Run `schedule()` so that we can switch to
+ * next task if eligible
+ * */
+uintptr_t reschedule_handler(uintptr_t saved_esp) {
+#ifdef RMS_SCHEDULING
+  return reschedule_handler_rms(saved_esp);
+#endif
+
+#ifdef RR_SCHEDULING
+  return reschedule_handler_rr(saved_esp);
+#endif
+}
+
+// Called when we have a timer interrupt triggered
+uintptr_t irq0_handler(uintptr_t saved_esp) {
+#ifdef RMS_SCHEDULING
+  return irq0_rms_handler(saved_esp);
+#endif
+
+#ifdef RR_SCHEDULING
+  return irq0_rr_handler(saved_esp);
+#endif
 }

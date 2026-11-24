@@ -37,17 +37,21 @@ typedef struct ThreadMetadata {
   ThreadPriority priority;
 } ThreadMetadata_t;
 
+enum { MAX_THREADS = 255 };
+typedef enum { LOW, MEDIUM, HIGH } RrPriority;
+
 // struct for the void pointer
 // passed for the thread args
 // in thread_create
 typedef struct ThreadArgs {
   void *args;
+#ifdef RMS_SCHEDULING
   ThreadMetadata_t metadata;
-
+#endif
+#ifdef RR_SCHEDULING
+  RrPriority priority;
+#endif
 } ThreadArgs_t;
-
-enum { MAX_THREADS = 255 };
-typedef enum { LOW, MEDIUM, HIGH } RrPriority;
 
 // struct for representing a TCB
 // Contains:
