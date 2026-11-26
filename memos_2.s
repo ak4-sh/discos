@@ -153,6 +153,11 @@ ret
 enablePaging:
 push %ebp
 mov %esp, %ebp
+movl %cr4, %eax
+# Set CR4.PGE (bit 7) so that the CPU respects
+# our global bit flag in page table entries
+orl  $0x80, %eax
+movl %eax, %cr4
 mov %cr0, %eax
 or $0x80000000, %eax
 mov %eax, %cr0

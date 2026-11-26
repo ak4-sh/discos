@@ -1,16 +1,16 @@
 #include "interrupts.h"
 #include "mem_utils.h"
 #include "paging.h"
+#include "pmm.h"
 #include "scheduling.h"
 #include "threading.h"
 #include "utils.h"
+#include "vmm.h"
 #include <stddef.h>
 #include <stdint.h>
 
 static GdtEntry gdt_table[3];
 static _Alignas(16) unsigned char demo_stacks[MAX_THREADS][4096];
-uint32_t page_directory[1024] __attribute__((aligned(4096)));
-uint32_t page_tables[1024][1024] __attribute__((aligned(4096)));
 
 static void show_mem_page(unsigned first) {
   clear_screen();
@@ -55,6 +55,7 @@ static int check_intr_enabled(void) {
 
 void init(uint32_t magic, uint32_t boot_info_address) {
   summarize_map(magic, boot_info_address);
+  pmm_init();
   build_graph();
   unsigned first = 0;
 }
@@ -155,7 +156,8 @@ void kernel_main(uint32_t magic, uint32_t boot_info_address) {
   init(magic, boot_info_address);
   setup_gdt();
   idt_init();
-  init_paging(page_directory, page_tables);
+  vmm_init();
+
   start_interrupts();
 
   if (_check_fpu() != 0) {

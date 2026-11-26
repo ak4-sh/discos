@@ -27,7 +27,7 @@ $(error Unknown scheduler '$(SCHEDULER)'; choose rr or rms)
 endif
 
 BUILD_DIR = build/$(SCHEDULER)
-SOURCES = memos_2 kernel threading mem_utils utils interrupts lookup_table ringbuffer paging $(SCHEDULER_SOURCE)
+SOURCES = memos_2 kernel threading mem_utils utils interrupts lookup_table ringbuffer paging $(SCHEDULER_SOURCE) pmm vmm
 OBJECTS = $(addprefix $(BUILD_DIR)/,$(addsuffix .o,$(SOURCES)))
 
 QEMU ?= qemu-system-i386

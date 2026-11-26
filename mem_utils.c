@@ -83,6 +83,10 @@ void summarize_map(uint32_t magic, uint32_t boot_info_address) {
           limit = last + 1;
         }
 
+        // Skipping the first meg of memory
+        if (start < 0x100000)
+          start = 0x100000;
+
         uint64_t cut_start = (uintptr_t)kernel_start;
         uint64_t cut_end = (uintptr_t)kernel_end;
 
