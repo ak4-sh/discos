@@ -135,10 +135,10 @@ static uint32_t *const level_table[21] = {
     level_14, level_15, level_16, level_17, level_18, level_19, level_20,
 };
 
-static inline Node node_get(unsigned order, uint32_t index) {
+static inline Node node_get(unsigned order, uint32_t node_index) {
   uint32_t b = WIDTH_POWER(order);
   uint32_t bits = 1u << b;
-  uint32_t offset = index << b;
+  uint32_t offset = node_index << b;
   uint32_t mask = bits == 32 ? UINT32_MAX : (1u << bits) - 1;
   uint32_t shift = offset & KEEP_LOWER_FIVE_BITS;
   uint32_t longest_bits = LONGEST_BITS(order);
@@ -153,10 +153,10 @@ static inline Node node_get(unsigned order, uint32_t index) {
   return node;
 }
 
-static inline void node_put(unsigned order, uint32_t index, Node node) {
+static inline void node_put(unsigned order, uint32_t node_index, Node node) {
   uint32_t b = WIDTH_POWER(order);
   uint32_t bits = 1u << b;
-  uint32_t offset = index << b;
+  uint32_t offset = node_index << b;
   uint32_t mask = bits == 32 ? UINT32_MAX : (1u << bits) - 1;
   uint32_t shift = offset & KEEP_LOWER_FIVE_BITS;
   uint32_t longest_bits = LONGEST_BITS(order);
@@ -201,43 +201,47 @@ void pmm_init(void) {
     }
   }
 
-  for (unsigned k = 1; k <= 20; k++) {
-    uint32_t nodes = MAX_FRAMES >> k;
-    for (uint32_t j = 0; j < nodes; j++) {
-      rebuild_node(k, j);
+  for (unsigned order = 1; order <= 20; order++) {
+    uint32_t nodes = MAX_FRAMES >> order;
+    for (uint32_t node_index = 0; node_index < nodes; node_index++) {
+      rebuild_node(order, node_index);
     }
   }
 
-  for (unsigned k = 0; k <= 10; k++) {
-    for (uint32_t j = 0; j < (MAX_FRAMES >> k); j++) {
-      if (!node_fully_free(k, node_get(k, j)))
+  for (unsigned order = 0; order <= 10; order++) {
+    for (uint32_t node_index = 0; node_index < (MAX_FRAMES >> order);
+         node_index++) {
+      if (!node_fully_free(order, node_get(order, node_index)))
         continue;
-      if (k == 10 || !node_fully_free(k + 1, node_get(k + 1, j >> 1)))
-        free_blocks[k]++;
+      if (order == 10 ||
+          !node_fully_free(order + 1, node_get(order + 1, node_index >> 1)))
+        free_blocks[order]++;
     }
   }
 }
 
 /* Rebuild one node from its two children */
-static void rebuild_node(unsigned k, uint32_t j) {
-  Node l = node_get(k - 1, 2 * j);
-  Node r = node_get(k - 1, 2 * j + 1);
+static void rebuild_node(unsigned order, uint32_t node_index) {
+  Node left = node_get(order - 1, 2 * node_index);
+  Node right = node_get(order - 1, 2 * node_index + 1);
 
   Node parent;
-  if (k <= 10 && node_fully_free(k - 1, l) && node_fully_free(k - 1, r)) {
-    parent.longest = k + 1; // merge
-    parent.count = 1u << k;
+  if (order <= 10 && node_fully_free(order - 1, left) &&
+      node_fully_free(order - 1, right)) {
+    parent.longest = order + 1; // merge
+    parent.count = 1u << order;
   } else {
-    parent.longest = l.longest > r.longest ? l.longest : r.longest;
-    parent.count = l.count + r.count;
+    parent.longest =
+        left.longest > right.longest ? left.longest : right.longest;
+    parent.count = left.count + right.count;
   }
-  node_put(k, j, parent);
+  node_put(order, node_index, parent);
 }
 
 // Rebuild a node's ancestors upto the root
-static void fix_up(unsigned order, uint32_t index) {
+static void fix_up(unsigned order, uint32_t node_index) {
   for (unsigned k = order + 1; k <= 20; ++k) {
-    index >>= 1; // parent's index
-    rebuild_node(k, index);
+    node_index >>= 1; // parent's index
+    rebuild_node(k, node_index);
   }
 }
