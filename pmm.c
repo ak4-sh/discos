@@ -285,7 +285,8 @@ bool alloc_pages(unsigned order, uint32_t *result) {
     curr_order--;
 
     if (!found_free &&
-        node_fully_free(curr_order, node_get(curr_order, curr_index))) {
+        node_fully_free(curr_order, node_get(curr_order, curr_index)) &&
+        curr_order <= 10) {
       found_free = true;
       split_from = curr_order;
     }
