@@ -3,6 +3,8 @@
 #include "ringbuffer.h"
 #include "scheduling.h"
 #include "threading.h"
+#include "utils.h"
+#include "vmm.h"
 #include <stdbool.h>
 #include <stddef.h>
 
@@ -151,8 +153,8 @@ static int get_free_index(RrPriority priority) {
   return -1;
 }
 
-int thread_create(void *stack, ThreadFunction func, ThreadArgs_t *args) {
-  if (stack == NULL || func == NULL || args == NULL)
+int thread_create(ThreadFunction func, ThreadArgs_t *args) {
+  if (func == NULL || args == NULL)
     return -1;
   ThreadArgs_t *t_args = args;
   int idx;
@@ -161,7 +163,10 @@ int thread_create(void *stack, ThreadFunction func, ThreadArgs_t *args) {
   if (idx == -1)
     return idx;
 
-  Thread thread = init_thread(stack, func, args);
+  Thread thread;
+  bool err = init_thread(&thread, func, args);
+  if (err)
+    return -1;
   thread.rr_priority = t_args->priority;
 
   Thread *threads;
@@ -187,8 +192,11 @@ int thread_create(void *stack, ThreadFunction func, ThreadArgs_t *args) {
   threads[idx] = thread;
   Thread *thread_addr = &threads[idx];
 
-  bool err = push(rb, &thread_addr);
+  err = push(rb, &thread_addr);
   if (err) {
+    if (vmm_free(thread.stack_base, 1)) {
+      fatal("failed to release thread stack");
+    }
     threads[idx].status = FREE;
     return -1;
   }
