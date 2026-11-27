@@ -1,6 +1,5 @@
 #include "interrupts.h"
 #include "mem_utils.h"
-#include "paging.h"
 #include "pmm.h"
 #include "scheduling.h"
 #include "threading.h"
