@@ -16,6 +16,17 @@ typedef struct {
 } AddressSpace;
 
 /*
+ * Struct used to store
+ * nodes for free list allocator
+ * in VMM
+ * */
+typedef struct {
+  uint32_t start;  // first virtual page num of the range
+  uint32_t length; // num of virtual pages occupied by node
+  uint32_t next;   // node_pool index of the next node or VMM_NILL
+} VmmNode;
+
+/*
  * Return kernel's bootstrapped address
  * space
  */
