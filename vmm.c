@@ -2,33 +2,189 @@
 #include "paging.h"
 #include "pmm.h"
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 static _Alignas(4096) PageDirectoryEntry page_directory[1024];
 static _Alignas(4096) PageTableEntry boot_page_tables[2][1024];
 static const uint32_t USER_BASE = 0x40000000u;
 const uintptr_t scratch_virt_addr = 0x007FF000u;
+//  1024 is our max pool
+#define MAX_NODES (1u << 10)
+#define VMM_NIL UINT32_MAX
+
+static VmmNode node_pool[MAX_NODES];
+static uint32_t free_head = VMM_NIL;
+static uint32_t spare_head = VMM_NIL;
 
 static AddressSpace boot_space;
 
 #define PAGE_PRESENT (1u << 0)
-/*
- * Okay, so
- * first 8 MB will be identity mapped,
- * and paging will be enabled using init_paging
- *
- *
- * After this, we still need to go over the rest of the 4 GB address space
- * and make the mappings
- *
- * So what I can maybe do is, have the lower 1 GB of virtual address space
- * reserved for the kernel, and then have the rest of the address space for
- * the userspace. So we get around 4 GB total.
- * */
+
+static inline uint32_t irq_save(void) {
+  uint32_t f;
+  __asm__ volatile("pushfl; popl %0; cli" : "=r"(f)::"memory");
+  return f;
+}
+static inline void irq_restore(uint32_t f) {
+  if (f & (1u << 9))
+    __asm__ volatile("sti" ::: "memory");
+}
+
+static uint32_t acquire_node(void) {
+  uint32_t node_idx = spare_head;
+  if (node_idx != VMM_NIL)
+    spare_head = node_pool[node_idx].next;
+  return node_idx;
+}
+
+static void return_node(uint32_t node_idx) {
+  node_pool[node_idx].next = spare_head;
+  spare_head = node_idx;
+}
+
+static void virt_range_init(void) {
+  for (uint32_t node_idx = 0; node_idx < MAX_NODES; node_idx++) {
+    if (node_idx + 1 < MAX_NODES)
+      node_pool[node_idx].next = node_idx + 1;
+    else
+      node_pool[node_idx].next = VMM_NIL;
+  }
+  spare_head = 0;
+
+  uint32_t acquired_idx = acquire_node();
+  node_pool[acquired_idx] = (VmmNode){
+      .start = EIGHT_MEGS >> 12,
+      .length = (USER_BASE - EIGHT_MEGS) >> 12,
+      .next = VMM_NIL,
+  };
+  free_head = acquired_idx;
+}
+
 void vmm_init(void) {
   boot_space.virtual_addr = page_directory;
   boot_space.physical_addr = (uint32_t)(uintptr_t)page_directory;
   init_paging(page_directory, boot_page_tables);
+  virt_range_init();
+}
+
+static inline bool is_not_nil(uint32_t idx) { return idx != VMM_NIL; }
+
+/**
+ * @brief Allocate n virtual pages
+ *
+ * @param[in]  n   Number of pages to be allocated
+ * @param[out] res Pointer to an integer where the starting page's node index
+ * will be returned
+ *
+ * @return True if an error occurs, False otherwise
+ */
+static bool virt_range_alloc(uint32_t n, uint32_t *res) {
+  if (n == 0)
+    return true;
+
+  uint32_t previous = VMM_NIL, current = free_head;
+
+  while (is_not_nil(current) && node_pool[current].length < n) {
+    previous = current;
+    current = node_pool[current].next;
+  }
+
+  // We found no range to satisfy the request
+  if (current == VMM_NIL)
+    return true;
+
+  *res = node_pool[current].start;
+  node_pool[current].start += n;
+  node_pool[current].length -= n;
+
+  if (node_pool[current].length == 0) {
+    if (previous == VMM_NIL)
+      free_head = node_pool[current].next; // it was the first node
+    else
+      node_pool[previous].next = node_pool[current].next;
+    return_node(current);
+  }
+
+  return false;
+}
+
+/*
+ * @brief Free a set of virtual pages starting from the passed page index
+ *
+ * @param[in] starting_page Node index of starting virtual page
+ * @param[in] n Number of pages to be freed
+ *
+ * @return True if an error occurs, False otherwise
+ *
+ * */
+static bool virt_range_free(uint32_t starting_page, uint32_t n) {
+  if (n == 0)
+    return true;
+
+  uint32_t previous = VMM_NIL, current = free_head;
+
+  while (is_not_nil(current) && node_pool[current].start < starting_page) {
+    previous = current;
+    current = node_pool[current].next;
+  }
+
+  // start of the range is already free
+  if (is_not_nil(previous) &&
+      (node_pool[previous].start + node_pool[previous].length > starting_page))
+    return true;
+
+  // end of range is already free
+  if (is_not_nil(current) && starting_page + n > node_pool[current].start)
+    return true;
+
+  bool previous_merge, next_merge;
+
+  if (is_not_nil(previous) &&
+      (node_pool[previous].start + node_pool[previous].length == starting_page))
+    previous_merge = true;
+  else
+    previous_merge = false;
+
+  if (is_not_nil(current) && (starting_page + n == node_pool[current].start))
+    next_merge = true;
+  else
+    next_merge = false;
+
+  // if next_merge is true, then the free range
+  // ends exactly where next block starts
+  //
+  //
+  // if previous_merge is true, then previous range ends
+  // exactly where freed range starts
+  //
+
+  // since both are touching,
+  // then we merge and return it to the free list
+  if (next_merge && previous_merge) {
+    node_pool[previous].length += n + node_pool[current].length;
+    node_pool[previous].next = node_pool[current].next;
+    return_node(current);
+  } else if (next_merge) {
+    node_pool[current].start = starting_page;
+    node_pool[current].length += n;
+  } else if (previous_merge) {
+    node_pool[previous].length += n;
+  } else {
+    uint32_t node = acquire_node();
+    if (is_not_nil(node)) {
+      node_pool[node] =
+          (VmmNode){.length = n, .start = starting_page, .next = current};
+
+      if (is_not_nil(previous))
+        node_pool[previous].next = node;
+      else
+        free_head = node;
+
+    } else
+      return true;
+  }
+  return false;
 }
 
 AddressSpace *vmm_kernel_space(void) { return &boot_space; }
@@ -137,14 +293,9 @@ bool vmm_map_page(AddressSpace *space, uint32_t virt_addr,
   if ((flags & PAGE_USER) && virt_addr < USER_BASE)
     return true;
 
-  uint32_t saved_flags;
-  __asm__ volatile("pushfl; popl %0; cli" : "=r"(saved_flags)::"memory");
-
+  uint32_t f = irq_save();
   bool err = map_page_locked(space, virt_addr, physical_addr, flags);
-  if (saved_flags & (1u << 9)) // only start interrupts if they were already
-                               // enabled prior
-    __asm__ volatile("sti" ::: "memory");
-
+  irq_restore(f);
   return err;
 }
 
@@ -160,13 +311,78 @@ bool vmm_unmap_page(AddressSpace *space, uint32_t virt_addr,
   if (virt_addr < EIGHT_MEGS || (virt_addr & 0xFFFu) != 0)
     return true;
 
-  uint32_t saved_flags;
-  __asm__ volatile("pushfl; popl %0; cli" : "=r"(saved_flags)::"memory");
-
+  uint32_t f = irq_save();
   bool err = unmap_page_locked(space, virt_addr, physical_addr);
-  if (saved_flags & (1u << 9)) // only start interrupts if they were already
-                               // enabled prior
-    __asm__ volatile("sti" ::: "memory");
+  irq_restore(f);
 
   return err;
+}
+
+bool vmm_alloc(uint32_t n, uint32_t flags, uint32_t *virt_addr) {
+  uint32_t f = irq_save();
+  uint32_t page;
+  uint32_t mapped_pages = 0;
+
+  if (virt_range_alloc(n, &page)) {
+    irq_restore(f);
+    return true;
+  }
+
+  for (; mapped_pages < n; mapped_pages++) {
+    uint32_t physical_addr;
+    bool err = acquire_frame(&physical_addr);
+    if (err == true) {
+      goto rollback;
+    }
+
+    err = vmm_map_page(&boot_space, (page + mapped_pages) << 12, physical_addr,
+                       flags);
+    if (err) {
+      free_frame(physical_addr);
+      goto rollback;
+    }
+  }
+
+  *virt_addr = page << 12;
+  irq_restore(f);
+  return false;
+
+rollback:
+  while (mapped_pages--) { // undo pages 0 .. mapped_pages-1
+    uint32_t physical_addr;
+    if (!vmm_unmap_page(&boot_space, (page + mapped_pages) << 12,
+                        &physical_addr))
+      free_frame(physical_addr);
+  }
+  virt_range_free(page, n);
+  irq_restore(f);
+  return true;
+}
+
+bool vmm_free(uint32_t virt_addr, uint32_t n) {
+  if (virt_addr & 0xFFFu)
+    return true; // address not aligned to page
+
+  uint32_t page = virt_addr >> 12;
+
+  if (page < (EIGHT_MEGS >> 12) || n > (USER_BASE >> 12) - page) {
+    // outside kernel range
+    return true;
+  }
+
+  uint32_t f = irq_save();
+
+  if (virt_range_free(page, n)) {
+    irq_restore(f);
+    return true;
+  }
+
+  for (uint32_t i = 0; i < n; i++) {
+    uint32_t physical_addr;
+    if (!vmm_unmap_page(&boot_space, (page + i) << 12, &physical_addr))
+      free_frame(physical_addr);
+  }
+
+  irq_restore(f);
+  return false;
 }
