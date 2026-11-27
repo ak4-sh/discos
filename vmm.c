@@ -6,7 +6,7 @@
 
 static _Alignas(4096) PageDirectoryEntry page_directory[1024];
 static _Alignas(4096) PageTableEntry boot_page_tables[2][1024];
-static uint32_t USER_BASE = 0x40000000u;
+static const uint32_t USER_BASE = 0x40000000u;
 const uintptr_t scratch_virt_addr = 0x007FF000u;
 
 static AddressSpace boot_space;
@@ -44,8 +44,8 @@ static bool map_page_locked(AddressSpace *space, uint32_t virt_addr,
   uint32_t page_table_addr;
 
   if (new_table) {
-    if (!acquire_frame(&page_table_addr))
-      return false;
+    if (acquire_frame(&page_table_addr))
+      return true;
   } else {
     page_table_addr = ((uint32_t)pde->high << 16) | ((pde->low >> 12) << 12);
   }
@@ -76,14 +76,14 @@ static bool map_page_locked(AddressSpace *space, uint32_t virt_addr,
   }
 
   if ((pte->low & PAGE_PRESENT) != 0)
-    return false;
+    return true;
 
   uint32_t entry = physical_addr | flags | PAGE_PRESENT;
   *pte = (PageTableEntry){
       .low = (uint16_t)entry,
       .high = (uint16_t)(entry >> 16),
   };
-  return true;
+  return false;
 }
 
 static bool unmap_page_locked(AddressSpace *space, uint32_t virt_addr,
@@ -93,7 +93,7 @@ static bool unmap_page_locked(AddressSpace *space, uint32_t virt_addr,
 
   PageDirectoryEntry pde = space->virtual_addr[dir_idx];
   if ((pde.low & PAGE_PRESENT) == 0)
-    return false;
+    return true;
 
   // Point the scratch slot at the existing page table.
   uint32_t table_phys = ((uint32_t)pde.high << 16) | (pde.low & 0xF000u);
@@ -107,66 +107,66 @@ static bool unmap_page_locked(AddressSpace *space, uint32_t virt_addr,
   PageTableEntry *table = (PageTableEntry *)scratch_virt_addr;
   PageTableEntry *pte = &table[table_idx];
   if ((pte->low & PAGE_PRESENT) == 0)
-    return false;
+    return true;
 
   *physical_addr = ((uint32_t)pte->high << 16) | (pte->low & 0xF000u);
   *pte = (PageTableEntry){0};
   __asm__ volatile("invlpg (%0)" ::"r"(virt_addr) : "memory");
-  return true;
+  return false;
 }
 
 bool vmm_map_page(AddressSpace *space, uint32_t virt_addr,
                   uint32_t physical_addr, uint32_t flags) {
 
   if (!space)
-    return false;
+    return true;
 
   if (virt_addr < EIGHT_MEGS)
-    return false;
+    return true;
 
   // 4 kb alignment check
   if ((virt_addr & 0xFFFu) != 0 || (physical_addr & 0xFFFu) != 0)
-    return false;
+    return true;
 
   if (virt_addr == scratch_virt_addr)
-    return false;
+    return true;
 
   if ((flags & ~(PAGE_WRITABLE | PAGE_USER)) != 0)
-    return false;
+    return true;
 
   if ((flags & PAGE_USER) && virt_addr < USER_BASE)
-    return false;
+    return true;
 
   uint32_t saved_flags;
   __asm__ volatile("pushfl; popl %0; cli" : "=r"(saved_flags)::"memory");
 
-  bool mapped = map_page_locked(space, virt_addr, physical_addr, flags);
+  bool err = map_page_locked(space, virt_addr, physical_addr, flags);
   if (saved_flags & (1u << 9)) // only start interrupts if they were already
                                // enabled prior
     __asm__ volatile("sti" ::: "memory");
 
-  return mapped;
+  return err;
 }
 
 bool vmm_unmap_page(AddressSpace *space, uint32_t virt_addr,
                     uint32_t *physical_addr) {
 
   if (!space || !physical_addr)
-    return false;
+    return true;
 
   // alignment check
   // and check if virt addr is pointing to our reserved
   // 8 megs
   if (virt_addr < EIGHT_MEGS || (virt_addr & 0xFFFu) != 0)
-    return false;
+    return true;
 
   uint32_t saved_flags;
   __asm__ volatile("pushfl; popl %0; cli" : "=r"(saved_flags)::"memory");
 
-  bool unmapped = unmap_page_locked(space, virt_addr, physical_addr);
+  bool err = unmap_page_locked(space, virt_addr, physical_addr);
   if (saved_flags & (1u << 9)) // only start interrupts if they were already
                                // enabled prior
     __asm__ volatile("sti" ::: "memory");
 
-  return unmapped;
+  return err;
 }
