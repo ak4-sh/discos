@@ -73,6 +73,7 @@ typedef struct {
   uint64_t remaining_budget;
   RrPriority rr_priority;
   bool is_background_task;
+  uint32_t stack_base;
 } Thread;
 
 /* Returns 1 on success or 0 if the heap is full. */
@@ -84,7 +85,7 @@ Thread *heap_remove(Thread **heap, unsigned *count);
 
 /* Builds a max-heap from the first count entries in place. */
 void heapify(Thread **heap, unsigned count);
-Thread init_thread(void *stack, ThreadFunction func, void *args);
+bool init_thread(Thread *out, ThreadFunction func, ThreadArgs_t *args);
 
 void reset_thread_context(Thread *thread);
 int thread_precedes(const Thread *left, const Thread *right);

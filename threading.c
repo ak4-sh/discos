@@ -1,6 +1,7 @@
 #include "threading.h"
 #include "scheduling.h"
 #include "utils.h"
+#include "vmm.h"
 #include <stddef.h>
 static ThreadID next_thread_id = {0};
 
@@ -139,20 +140,27 @@ void reset_thread_context(Thread *thread) {
 
 // Constructor for creating a new
 // instance of a thread struct
-Thread init_thread(void *stack, ThreadFunction func, void *args) {
+bool init_thread(Thread *out, ThreadFunction func, ThreadArgs_t *args) {
   uint64_t timestamp = 0;
   timestamp = _check_tst();
   ThreadID tid = generate_thread_id(timestamp);
+  uint32_t base;
+  if (vmm_alloc(1, PAGE_WRITABLE, &base))
+    return true;
+
+  uintptr_t top = (uintptr_t)base + (1u << PAGE_SIZE);
   ThreadArgs_t *t_args = args;
   Thread thread = {
       .thread_id = tid,
-      .stack_pointer = fake_initial_context(stack, thread_entry),
+      .stack_pointer = fake_initial_context((void *)top, thread_entry),
       .args = t_args,
       .status = READY,
       .function = (ThreadFunction)func,
+      .stack_base = base,
   };
 
-  thread.original_stack_top = (StackPointer)stack;
+  thread.original_stack_top = (StackPointer)top;
 
-  return thread;
+  *out = thread;
+  return false;
 }
