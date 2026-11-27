@@ -36,9 +36,21 @@ static const uint32_t OS_PAGE = 0x103u;
  * */
 
 // Bits 0–11(Flags &OS bits
+//
+
 extern void loadPageDirectory(uint32_t directory_physical_addr);
 extern void enablePaging();
 
+/* @brief Bootstrap the page directory and identity map the first 8 MiB of
+ * memory
+ *
+ * We identity map the first 8 MiB of memory, and we reserve the very last page
+ * table entry (i.e. table[1][1023]) as a scratch table to be used by our VMM
+ *
+ * @param[in] directory Array for storing 1024 page directory entries
+ * @param[in] tables Array for storing initial bootstrapped page tables
+ *
+ * */
 void init_paging(PageDirectoryEntry directory[1024],
                  PageTableEntry tables[2][1024]) {
   for (uint32_t d = 0; d < 2; ++d) {
