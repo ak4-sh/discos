@@ -1,6 +1,9 @@
 CompileFlags:
   Add: [-target, i386-unknown-none-elf, -m32, -march=i386, -std=c11, -ffreestanding, -DRR_SCHEDULING]
 
+Documentation:
+  CommentFormat: Doxygen
+
 ---
 If:
   PathMatch: .*\.h
