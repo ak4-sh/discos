@@ -1,9 +1,11 @@
 #ifdef RMS_SCHEDULING
-#include "lookup_table.h"
 #include "scheduling.h"
+#include "lookup_table.h"
 #include "threading.h"
+#include "utils.h"
+#include "vmm.h"
+#include <stdbool.h>
 #include <stddef.h>
-
 static Thread threads[MAX_THREADS];
 static Thread *ready_heap[MAX_THREADS];
 static unsigned ready_count;
@@ -27,14 +29,14 @@ void scheduler_tick(void) {
   if (current_thread->remaining_budget > 0)
     --current_thread->remaining_budget;
   if (current_thread->remaining_budget == 0)
-    current_thread->status = current_thread->args->metadata.period == 0
-                                 ? TERMINATED : EXPIRED;
+    current_thread->status =
+        current_thread->args->metadata.period == 0 ? TERMINATED : EXPIRED;
 }
 
 void scheduler_thread_exit(void) {
   if (current_thread != NULL) {
-    current_thread->status = current_thread->args->metadata.period == 0
-                                 ? TERMINATED : WAITING;
+    current_thread->status =
+        current_thread->args->metadata.period == 0 ? TERMINATED : WAITING;
     current_thread->remaining_budget = 0;
   }
 }
@@ -205,8 +207,8 @@ static void release_periodic_threads(uint64_t ticks) {
  * with the initial fake context and add
  * to the ready queue
  * */
-int thread_create(void *stack, ThreadFunction func, ThreadArgs_t *args) {
-  if (stack == NULL || func == NULL || args == NULL)
+int thread_create(ThreadFunction func, ThreadArgs_t *args) {
+  if (func == NULL || args == NULL)
     return -1;
   int idx = get_free_index();
   if (idx == -1) {
@@ -222,13 +224,23 @@ int thread_create(void *stack, ThreadFunction func, ThreadArgs_t *args) {
     }
   }
 
-  Thread thread = init_thread(stack, func, args);
+  Thread thread;
+  bool err = init_thread(&thread, func, args);
+  if (err) {
+    return -1;
+  }
 
   thread.remaining_budget = t_args->metadata.cost;
   threads[idx] = thread;
   Thread *thread_addr = &threads[idx];
 
-  heap_insert(ready_heap, &ready_count, MAX_THREADS, thread_addr);
+  if (heap_insert(ready_heap, &ready_count, MAX_THREADS, thread_addr) == 0) {
+    if (vmm_free(thread.stack_base, 1)) {
+      fatal("failed to rellease unqueued thread stack");
+    }
+    threads[idx].status = FREE;
+    return -1;
+  }
   return thread.thread_id;
 }
 

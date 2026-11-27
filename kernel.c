@@ -10,7 +10,6 @@
 #include <stdint.h>
 
 static GdtEntry gdt_table[3];
-static _Alignas(16) unsigned char demo_stacks[MAX_THREADS][4096];
 
 static void show_mem_page(unsigned first) {
   clear_screen();
@@ -75,6 +74,30 @@ void start_interrupts() {
   init_pit();
 }
 
+void thread_oneshot_func(void *arg) {
+  // some dummy work
+  const Thread *thread = get_curr_running_thread();
+  const ThreadMetadata_t *metadata = &thread->args->metadata;
+  uint8_t color = 10 + (uint8_t)thread->thread_id;
+  __asm__ volatile("cli" ::: "memory");
+  const uint64_t tick = get_ticks();
+  set_cursor(*(unsigned *)arg * WIDTH);
+  print("<", 7);
+  print("tick: ", 7);
+  print_decimal_colored(tick, color);
+  print(", TID: ", 7);
+  print_decimal_colored(thread->thread_id, color);
+  print(", Type:  Small worker, run and exit immediately", 7);
+  print(", Priority: ", 7);
+  print_decimal_colored(thread->rr_priority, color);
+  print(">", 7);
+  set_cursor(2 * WIDTH);
+  print("Active thread: ", 7);
+  print_decimal_colored(thread->thread_id, color);
+  screen_copy();
+  __asm__ volatile("sti" ::: "memory");
+}
+
 void thread_printer(void *arg) {
   const Thread *thread = get_curr_running_thread();
   const ThreadMetadata_t *metadata = &thread->args->metadata;
@@ -115,7 +138,7 @@ void launch_demo(void) {
   static ThreadArgs_t args[] = {
       {.args = &rows[0],
        .priority = LOW,
-       .metadata = {.cost = 10, .period = 200}},
+       .metadata = {.cost = 10, .period = 0}},
       {.args = &rows[1],
        .priority = LOW,
        .metadata = {.cost = 10, .period = 200}},
@@ -132,23 +155,17 @@ void launch_demo(void) {
        .priority = HIGH,
        .metadata = {.cost = 80, .period = 1800}},
   };
-  if (thread_create(demo_stacks[0] + sizeof(demo_stacks[0]), thread_printer,
-                    &args[0]) < 0)
+  if (thread_create(thread_oneshot_func, &args[0]) < 0)
     fatal("failed to create first thread");
-  if (thread_create(demo_stacks[1] + sizeof(demo_stacks[1]), thread_printer,
-                    &args[1]) < 0)
+  if (thread_create(thread_printer, &args[1]) < 0)
     fatal("failed to create second thread");
-  if (thread_create(demo_stacks[2] + sizeof(demo_stacks[2]), thread_printer,
-                    &args[2]) < 0)
+  if (thread_create(thread_printer, &args[2]) < 0)
     fatal("failed to create third thread");
-  if (thread_create(demo_stacks[3] + sizeof(demo_stacks[3]), thread_printer,
-                    &args[3]) < 0)
+  if (thread_create(thread_printer, &args[3]) < 0)
     fatal("failed to create fourth thread");
-  if (thread_create(demo_stacks[4] + sizeof(demo_stacks[4]), thread_printer,
-                    &args[4]) < 0)
+  if (thread_create(thread_printer, &args[4]) < 0)
     fatal("failed to create fourth thread");
-  if (thread_create(demo_stacks[5] + sizeof(demo_stacks[5]), thread_printer,
-                    &args[5]) < 0)
+  if (thread_create(thread_printer, &args[5]) < 0)
     fatal("failed to create fourth thread");
 }
 
