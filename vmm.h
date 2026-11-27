@@ -44,5 +44,7 @@ bool vmm_map_page(AddressSpace *space, uint32_t virt_addr,
  * */
 bool vmm_unmap_page(AddressSpace *space, uint32_t virt_addr,
                     uint32_t *physical_addr);
+bool vmm_alloc(uint32_t n, uint32_t flags, uint32_t *virt_addr);
+bool vmm_free(uint32_t virt_addr, uint32_t n);
 
 #endif
