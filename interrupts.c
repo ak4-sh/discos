@@ -2,6 +2,7 @@
 #include "scheduling.h"
 #include "threading.h"
 #include "utils.h"
+#include "vmm.h"
 #include <stddef.h>
 
 __attribute__((aligned(0x10))) static idt_entry_t idt[256];
@@ -42,6 +43,7 @@ extern void irq0_stub(void);
 extern void reschedule_stub(void);
 
 static uint64_t ticks = 0;
+static Thread *pending_reap;
 
 // getter for private tick count variable
 uint64_t get_ticks() { return ticks; }
@@ -137,6 +139,14 @@ uint64_t timer_ticks(void) {
 
 /* Save context before policy updates; reclaim only after switching away. */
 static uintptr_t dispatch(uintptr_t saved_esp, bool timer_interrupt) {
+  if (pending_reap != NULL) {
+    bool err = vmm_free(pending_reap->stack_base, 1);
+    if (!err) {
+      pending_reap->status = FREE;
+      pending_reap = NULL;
+    } else
+      fatal("failed to reap pending thread");
+  }
   Thread *previous = get_curr_running_thread();
   if (previous != NULL)
     previous->stack_pointer = saved_esp;
@@ -150,7 +160,7 @@ static uintptr_t dispatch(uintptr_t saved_esp, bool timer_interrupt) {
 
   Thread *next = schedule(ticks);
   if (previous != NULL && previous->status == TERMINATED)
-    previous->status = FREE;
+    pending_reap = previous;
   return next != NULL ? next->stack_pointer : idle_esp;
 }
 
