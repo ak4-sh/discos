@@ -8,5 +8,6 @@
 typedef struct SlabCache SlabCache;
 typedef struct Slab Slab;
 typedef struct FreeObject FreeObject;
+bool kmalloc_init(void);
 
 #endif

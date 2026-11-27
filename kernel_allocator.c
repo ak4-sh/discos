@@ -1,4 +1,6 @@
 #include "kernel_allocator.h"
+#include "pmm.h"
+#include "vmm.h"
 /*
  * Initial thoughts.
  *
@@ -59,17 +61,27 @@
  * */
 
 struct SlabCache {
-  Slab *free_slab;         // all objects free
-  Slab *partial_busy_slab; // some objects free, prefer to allocate from here
-                           // initially
-  Slab *full_slab;         // all objects  full
+  Slab *free_slabs;         // all objects free
+  Slab *partial_busy_slabs; // some objects free, prefer to allocate from here
+                            // initially
+  Slab *full_slabs;         // all objects  full
   unsigned obj_size;
   SlabCache *next_larger; // pointer to next largest slab cache
+  unsigned min_slabs;     // never shrink below this many slabs
+  unsigned num_slabs;     // slabs currently owned (all three lists)
 };
 
 struct FreeObject {
   FreeObject *next; // lives in the first 4 bytes of a free object
 };
+
+static const struct {
+  unsigned size, min_slabs;
+} cache_config[] = {
+    {64, 2}, {128, 2}, {256, 1}, {512, 1}, {1024, 4},
+};
+
+#define NUM_CACHES 5
 
 struct Slab {
   struct Slab *next, *prev; // links in the cache's free/partial/full list
@@ -78,3 +90,59 @@ struct Slab {
   unsigned active_objects;  // objects currently allocated
   unsigned total_objects;   // objects this slab holds
 };
+
+static SlabCache caches[] = {NULL, NULL, NULL, NULL, NULL};
+
+/*
+ * @brief Grow a cache by a page when called
+ *
+ * @params[in] SlabCache to be grown by a page
+ *
+ * @returns False when succeeded, True otherwise
+ * */
+static bool grow_cache(SlabCache *cache) {
+  if (cache == NULL)
+    return true;
+
+  uint32_t virtual_addr;
+  bool err = vmm_alloc(1, PAGE_WRITABLE, &virtual_addr);
+  if (err)
+    return true;
+
+  Slab *slab = (Slab *)virtual_addr;
+  uint8_t *first = (uint8_t *)virtual_addr + sizeof(struct Slab);
+  unsigned count = (4096 - sizeof(struct Slab)) / cache->obj_size;
+
+  slab->cache = cache;
+  slab->active_objects = 0;
+  slab->total_objects = count;
+
+  slab->free_list = NULL;
+
+  for (unsigned k = 0; k < count; k++) {
+    FreeObject *free_obj = (FreeObject *)(first + k * cache->obj_size);
+    free_obj->next = slab->free_list;
+    slab->free_list = free_obj;
+  }
+
+  slab->prev = NULL;
+  slab->next = cache->free_slabs;
+  if (cache->free_slabs)
+    cache->free_slabs->prev = slab;
+  cache->free_slabs = slab;
+  cache->num_slabs++;
+  return false;
+}
+
+bool kmalloc_init(void) {
+  for (int i = 0; i < NUM_CACHES; i++) {
+    caches[i] = (SlabCache){.obj_size = cache_config[i].size,
+                            .min_slabs = cache_config[i].min_slabs};
+
+    for (int j = 0; j < caches[i].min_slabs; j++) {
+      if (grow_cache(&caches[i]))
+        return true;
+    }
+  }
+  return false;
+}
