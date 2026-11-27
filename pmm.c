@@ -178,6 +178,12 @@ static inline void clear_reserved(uint64_t addr) {
   reserved_pages[frame_idx] &= reserved_mask;
 }
 
+static inline bool is_reserved(uint32_t frame) {
+  uint32_t word_idx = frame >> 5;
+  uint32_t status = reserved_pages[word_idx];
+  return status & (1u << (frame & KEEP_LOWER_FIVE_BITS));
+}
+
 void pmm_init(void) {
   for (uint32_t w = 0; w < MAX_FRAMES / 32; w++) {
     reserved_pages[w] = UINT32_MAX;
@@ -245,3 +251,105 @@ static void fix_up(unsigned order, uint32_t node_index) {
     rebuild_node(k, node_index);
   }
 }
+
+/*
+ * Allocate a node of the requested order.
+ *
+ * Can allocate a block of max size 4 MiB, to
+ * min size 4 KiB
+ *
+ * Returns:
+ *  - false if no error
+ *  - true if we fail
+ * */
+bool alloc_pages(unsigned order, uint32_t *result) {
+  if (order > 10)
+    return true;
+  Node left;
+  unsigned curr_order = 20;
+  uint32_t curr_index = 0;
+  unsigned split_from = 0;
+
+  bool found_free = false;
+
+  if (node_get(20, 0).longest < order + 1)
+    return true; // nothing big enough anywhere
+
+  while (curr_order > order) {
+    left = node_get(curr_order - 1, 2 * curr_index);
+    if (left.longest >= order + 1)
+      curr_index *= 2;
+    else
+      curr_index = curr_index * 2 + 1;
+
+    curr_order--;
+
+    if (!found_free &&
+        node_fully_free(curr_order, node_get(curr_order, curr_index))) {
+      found_free = true;
+      split_from = curr_order;
+    }
+  }
+
+  // Block split_from is gone; one free half remains at each order below it
+  free_blocks[split_from]--;
+  for (unsigned k = order; k < split_from; k++)
+    free_blocks[k]++;
+
+  // now, we have a block of order curr_order,
+  // and we have index curr_index
+  *result = curr_index << (order + 12);
+  node_put(order, curr_index, (Node){.count = 0, .longest = 0});
+  fix_up(order, curr_index);
+  return false;
+}
+
+bool free_pages(uint32_t addr) {
+  if (addr & 0xFFF)
+    return true;
+
+  uint32_t frame = addr >> 12;
+
+  if (is_reserved(frame))
+    return true;
+
+  uint32_t node_index = frame;
+  unsigned order = 0;
+  while (node_get(order, node_index).longest != 0) {
+    if (order == 10)
+      return true;
+
+    order++;
+    node_index >>= 1;
+  }
+
+  // we have the desired block now
+  // we need to check if the passed addr is at the start
+  //
+  if (frame & ((1u << order) - 1))
+    return true;
+
+  node_put(order, node_index,
+           (Node){.longest = order + 1, .count = 1u << order});
+  fix_up(order, node_index);
+
+  /* free_blocks: find how far it merged */
+  unsigned merged_to = order;
+  uint32_t i = node_index;
+  // keep traversing up the tree until we reach a node that is not fully free
+  while (merged_to < 10 &&
+         node_fully_free(merged_to + 1, node_get(merged_to + 1, i >> 1))) {
+    merged_to++;
+    i >>= 1;
+  }
+
+  for (unsigned k = order; k < merged_to; k++)
+    free_blocks[k]--;       // each merge absorbed a free buddy at order k
+  free_blocks[merged_to]++; // the final merged block
+
+  return false;
+}
+
+bool acquire_frame(uint32_t *addr) { return alloc_pages(0, addr); }
+
+bool free_frame(uint32_t addr) { return free_pages(addr); }
