@@ -60,11 +60,16 @@
  *
  * */
 
+struct SlabList {
+  Slab *buf;
+  unsigned count;
+};
+
 struct SlabCache {
-  Slab *free_slabs;         // all objects free
-  Slab *partial_busy_slabs; // some objects free, prefer to allocate from here
-                            // initially
-  Slab *full_slabs;         // all objects  full
+  SlabList free_buffer;           // all objects free
+  SlabList partially_full_buffer; // some objects free, prefer to allocate
+                                  // from here initially
+  SlabList full_buffer;           // no free objects
   unsigned obj_size;
   SlabCache *next_larger; // pointer to next largest slab cache
   unsigned min_slabs;     // never shrink below this many slabs
@@ -81,7 +86,7 @@ static const struct {
     {64, 2}, {128, 2}, {256, 1}, {512, 1}, {1024, 4},
 };
 
-#define NUM_CACHES 5
+#define NUM_CACHES sizeof(cache_config) / sizeof(cache_config[0])
 
 struct Slab {
   struct Slab *next, *prev; // links in the cache's free/partial/full list
@@ -91,8 +96,7 @@ struct Slab {
   unsigned total_objects;   // objects this slab holds
 };
 
-static SlabCache caches[] = {NULL, NULL, NULL, NULL, NULL};
-
+static SlabCache caches[NUM_CACHES];
 /*
  * @brief Grow a cache by a page when called
  *
@@ -126,11 +130,41 @@ static bool grow_cache(SlabCache *cache) {
   }
 
   slab->prev = NULL;
-  slab->next = cache->free_slabs;
-  if (cache->free_slabs)
-    cache->free_slabs->prev = slab;
-  cache->free_slabs = slab;
+  slab->next = cache->free_buffer.buf;
+  if (cache->free_buffer.buf)
+    cache->free_buffer.buf->prev = slab;
+  cache->free_buffer.buf = slab;
+  cache->free_buffer.count++;
   cache->num_slabs++;
+  return false;
+}
+
+/*
+ * Go through the free list,
+ * and free them until we reach max count
+ * */
+static bool shrink_cache(SlabCache *cache) {
+  bool err;
+  Slab *slab;
+  if (cache == NULL)
+    return true;
+
+  while (cache->free_buffer.count > cache->min_slabs &&
+         cache->free_buffer.buf) {
+    slab = cache->free_buffer.buf;
+
+    cache->free_buffer.buf = slab->next;
+    if (slab->next)
+      slab->next->prev = NULL;
+
+    cache->free_buffer.count--;
+    cache->num_slabs--;
+
+    err = vmm_free((uint32_t)(uintptr_t)slab, 1);
+    if (err)
+      return true;
+  }
+
   return false;
 }
 
