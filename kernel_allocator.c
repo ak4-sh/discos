@@ -1,5 +1,4 @@
 #include "kernel_allocator.h"
-#include "pmm.h"
 #include "vmm.h"
 /*
  * Initial thoughts.
