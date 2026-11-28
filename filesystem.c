@@ -1,0 +1,99 @@
+#include "kernel_allocator.h"
+#include "utils.h"
+#include "vmm.h"
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define FILESYSTEM_SIZE 2097152
+#define RAMDISK_BLOCK_SIZE 256
+#define INODE_SIZE 64
+#define INODE_ARR_SIZE 256
+#define INODE_STARTING_IDX 1
+#define SUPERBLOCK_IDX 0
+#define BITMAP_BLOCKS 4
+#define REQ_PAGES (FILESYSTEM_SIZE / 4096)
+
+#define BITMAP_STARTING_IDX (INODE_STARTING_IDX + INODE_ARR_SIZE)
+#define DATA_BLOCKS_START (BITMAP_STARTING_IDX + BITMAP_BLOCKS)
+#define TOTAL_BLOCKS (FILESYSTEM_SIZE / RAMDISK_BLOCK_SIZE)
+#define NUM_DATA_BLOCKS (TOTAL_BLOCKS - DATA_BLOCKS_START)
+#define INODES_PER_BLOCK (RAMDISK_BLOCK_SIZE / INODE_SIZE)
+#define NUM_INODES (INODE_ARR_SIZE * INODES_PER_BLOCK)
+
+typedef struct {
+  uint8_t data[RAMDISK_BLOCK_SIZE];
+} Block;
+
+typedef struct {
+  uint32_t free_blocks;
+  uint32_t free_inodes;
+  uint32_t first_free_block;
+  uint8_t reserved[RAMDISK_BLOCK_SIZE - (3 * sizeof(uint32_t))];
+} __attribute__((packed)) SuperBlock;
+
+typedef struct {
+  char type[4];
+  uint32_t size;
+  uint32_t location[10];
+  uint8_t access_permissions;
+  uint8_t reserved[INODE_SIZE - 49];
+} Inode;
+
+typedef struct {
+  uint8_t *ptr;
+  SuperBlock *sb;
+  Inode *inodes;
+} RamDisk;
+
+static RamDisk rd;
+static char INODE_REG[] = "reg";
+static char INODE_DIR[] = "dir";
+
+static inline void mem_zero(void *dst, uint32_t bytes) {
+  uint32_t n_dwords = bytes >> 2;
+  __asm__ volatile("rep stosl"
+                   : "+D"(dst),
+                     "+c"(n_dwords) // EDI = dst, ECX = dword count
+                   : "a"(0)         // EAX = value to store
+                   : "memory");
+}
+
+static inline void *memcpy(void *dst, const void *src, size_t n) {
+  void *ret = dst;
+  __asm__ volatile("rep movsb" : "+D"(dst), "+S"(src), "+c"(n) : : "memory");
+  return ret;
+}
+
+static void set_inode_as_dir(Inode *inode) {
+  memcpy(inode->type, &INODE_DIR, 4);
+}
+
+static void set_inode_as_reg(Inode *inode) {
+  memcpy(inode->type, &INODE_REG, 4);
+}
+
+bool filesystem_init(void) {
+
+  uint32_t virt_addr;
+  if (vmm_alloc(REQ_PAGES, PAGE_WRITABLE, &virt_addr)) {
+    fatal("Failed to allocate 2 MB for filesystem");
+  }
+
+  rd.ptr = (uint8_t *)(uintptr_t)virt_addr;
+  mem_zero(rd.ptr, FILESYSTEM_SIZE);
+
+  SuperBlock *sb = (SuperBlock *)rd.ptr;
+
+  sb->free_inodes = NUM_INODES;
+  sb->free_blocks = NUM_DATA_BLOCKS;
+  sb->first_free_block = DATA_BLOCKS_START;
+  rd.sb = sb;
+  rd.inodes = (Inode *)(rd.ptr + INODE_STARTING_IDX * RAMDISK_BLOCK_SIZE);
+
+  Inode *root = &rd.inodes[0];
+  root->size = 0;
+  set_inode_as_dir(root);
+
+  return false;
+}

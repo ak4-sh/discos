@@ -1,3 +1,4 @@
+#include "filesystem.h"
 #include "interrupts.h"
 #include "kernel_allocator.h"
 #include "mem_utils.h"
@@ -184,5 +185,8 @@ void kernel_main(uint32_t magic, uint32_t boot_info_address) {
   }
 
   scheduler_init();
-  launch_demo();
+  filesystem_init();
+  set_cursor((2) * WIDTH);
+  print("File system initialised successfully", 7);
+  screen_copy();
 }
