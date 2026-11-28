@@ -47,4 +47,14 @@ bool vmm_unmap_page(AddressSpace *space, uint32_t virt_addr,
 bool vmm_alloc(uint32_t n, uint32_t flags, uint32_t *virt_addr);
 bool vmm_free(uint32_t virt_addr, uint32_t n);
 
+static inline uint32_t irq_save(void) {
+  uint32_t f;
+  __asm__ volatile("pushfl; popl %0; cli" : "=r"(f)::"memory");
+  return f;
+}
+
+static inline void irq_restore(uint32_t f) {
+  if (f & (1u << 9))
+    __asm__ volatile("sti" ::: "memory");
+}
 #endif

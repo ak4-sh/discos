@@ -60,6 +60,11 @@
  *
  * */
 
+// magic number for slab: translates to BEEF SLAB
+#define SLAB_MAGIC 0xBEEF51ABu
+// magic number for large allocations: BIG BOIS
+#define LARGE_MAGIC 0xB16B0155u
+
 struct SlabList {
   Slab *buf;
   unsigned count;
@@ -71,9 +76,8 @@ struct SlabCache {
                                   // from here initially
   SlabList full_buffer;           // no free objects
   unsigned obj_size;
-  SlabCache *next_larger; // pointer to next largest slab cache
-  unsigned min_slabs;     // never shrink below this many slabs
-  unsigned num_slabs;     // slabs currently owned (all three lists)
+  unsigned min_slabs; // never shrink below this many slabs
+  unsigned num_slabs; // slabs currently owned (all three lists)
 };
 
 struct FreeObject {
@@ -86,9 +90,10 @@ static const struct {
     {64, 2}, {128, 2}, {256, 1}, {512, 1}, {1024, 4},
 };
 
-#define NUM_CACHES sizeof(cache_config) / sizeof(cache_config[0])
+#define NUM_CACHES (sizeof(cache_config) / sizeof(cache_config[0]))
 
 struct Slab {
+  uint32_t magic;
   struct Slab *next, *prev; // links in the cache's free/partial/full list
   struct SlabCache *cache;  // owner, so kfree can find the object size
   FreeObject *free_list;    // first free object in this slab (intrusive)
@@ -96,7 +101,14 @@ struct Slab {
   unsigned total_objects;   // objects this slab holds
 };
 
+typedef struct {
+  uint32_t magic;
+  uint32_t npages;
+} LargeHeader;
+
 static SlabCache caches[NUM_CACHES];
+static void list_add(SlabList *l, Slab *s);
+static void list_remove(SlabList *l, Slab *s);
 /*
  * @brief Grow a cache by a page when called
  *
@@ -120,6 +132,7 @@ static bool grow_cache(SlabCache *cache) {
   slab->cache = cache;
   slab->active_objects = 0;
   slab->total_objects = count;
+  slab->magic = SLAB_MAGIC;
 
   slab->free_list = NULL;
 
@@ -129,12 +142,7 @@ static bool grow_cache(SlabCache *cache) {
     slab->free_list = free_obj;
   }
 
-  slab->prev = NULL;
-  slab->next = cache->free_buffer.buf;
-  if (cache->free_buffer.buf)
-    cache->free_buffer.buf->prev = slab;
-  cache->free_buffer.buf = slab;
-  cache->free_buffer.count++;
+  list_add(&cache->free_buffer, slab);
   cache->num_slabs++;
   return false;
 }
@@ -153,13 +161,8 @@ static bool shrink_cache(SlabCache *cache) {
          cache->free_buffer.buf) {
     slab = cache->free_buffer.buf;
 
-    cache->free_buffer.buf = slab->next;
-    if (slab->next)
-      slab->next->prev = NULL;
-
-    cache->free_buffer.count--;
+    list_remove(&cache->free_buffer, slab);
     cache->num_slabs--;
-
     err = vmm_free((uint32_t)(uintptr_t)slab, 1);
     if (err)
       return true;
@@ -169,14 +172,166 @@ static bool shrink_cache(SlabCache *cache) {
 }
 
 bool kmalloc_init(void) {
-  for (int i = 0; i < NUM_CACHES; i++) {
+  for (unsigned i = 0; i < NUM_CACHES; i++) {
     caches[i] = (SlabCache){.obj_size = cache_config[i].size,
                             .min_slabs = cache_config[i].min_slabs};
 
-    for (int j = 0; j < caches[i].min_slabs; j++) {
+    for (unsigned j = 0; j < caches[i].min_slabs; j++) {
       if (grow_cache(&caches[i]))
         return true;
     }
   }
   return false;
+}
+
+static SlabCache *best_fit_cache(size_t size) {
+  for (unsigned i = 0; i < NUM_CACHES; i++) {
+    if (caches[i].obj_size >= size)
+      return &caches[i];
+  }
+
+  return NULL;
+}
+
+static void list_remove(SlabList *l, Slab *s) {
+
+  if (s->prev)
+    s->prev->next = s->next;
+
+  else
+    l->buf = s->next;
+
+  if (s->next)
+    s->next->prev = s->prev;
+
+  l->count--;
+}
+
+static void list_add(SlabList *l, Slab *s) {
+  s->prev = NULL;
+  s->next = l->buf;
+
+  if (l->buf)
+    l->buf->prev = s;
+
+  l->buf = s;
+  l->count++;
+}
+
+static bool slab_move(SlabList *src, SlabList *dest, Slab *s) {
+  if (src == NULL || dest == NULL || s == NULL)
+    return true;
+
+  list_remove(src, s);
+  list_add(dest, s);
+  return false;
+}
+
+void *kmalloc(size_t size) {
+  uint32_t f = irq_save();
+  SlabCache *c = best_fit_cache(size);
+  bool err;
+  uint32_t virt_addr;
+  Slab *curr;
+  SlabList *from;
+
+  if (c == NULL) {
+    // For large allocations, we request pages from VMM directly
+    uint32_t n = (size + 4095 + sizeof(LargeHeader)) >> 12;
+    err = vmm_alloc(n, PAGE_WRITABLE, &virt_addr);
+    if (err)
+      goto failure_path;
+
+    LargeHeader *header = (LargeHeader *)(uintptr_t)virt_addr;
+    header->magic = LARGE_MAGIC;
+    header->npages = n;
+
+    irq_restore(f);
+    return (void *)(header + 1);
+  }
+
+  curr = c->partially_full_buffer.buf;
+  if (curr == NULL)
+    curr = c->free_buffer.buf;
+  if (curr == NULL) {
+    if (grow_cache(c))
+      goto failure_path;
+    curr = c->free_buffer.buf;
+  }
+
+  if (curr->active_objects == 0)
+    from = &c->free_buffer;
+  else
+    from = &c->partially_full_buffer;
+
+  FreeObject *obj = curr->free_list;
+  curr->free_list = obj->next;
+  curr->active_objects++;
+
+  if (curr->free_list == NULL)
+    slab_move(from, &c->full_buffer, curr);
+  else if (from == &c->free_buffer)
+    slab_move(from, &c->partially_full_buffer, curr);
+
+  irq_restore(f);
+  return obj;
+
+failure_path:
+  irq_restore(f);
+  return NULL;
+}
+
+void kfree(void *ptr) {
+  uint32_t f = irq_save();
+  if (ptr == NULL)
+    goto exit_path;
+
+  uintptr_t page = (uintptr_t)ptr & ~(uintptr_t)0xFFF;
+  uint32_t magic = *(uint32_t *)page;
+
+  if (magic == SLAB_MAGIC) {
+    Slab *slab = (Slab *)page;
+    SlabCache *c = slab->cache;
+
+    if (slab->active_objects == 0)
+      goto exit_path; // nothign allocated
+
+    uintptr_t first = page + sizeof(Slab);
+    if ((uintptr_t)ptr < first ||
+        ((uintptr_t)ptr - first) % c->obj_size != 0) // not
+                                                     // aligned
+                                                     // correctly
+      goto exit_path;
+
+    SlabList *from;
+    if (slab->active_objects == slab->total_objects)
+      from = &c->full_buffer;
+    else
+      from = &c->partially_full_buffer;
+
+    FreeObject *obj = (FreeObject *)ptr;
+    obj->next = slab->free_list;
+    slab->free_list = obj;
+    slab->active_objects--;
+
+    if (slab->active_objects == 0) {
+
+      slab_move(from, &c->free_buffer, slab);
+      shrink_cache(c);
+
+    } else if (from == &c->full_buffer) {
+
+      slab_move(from, &c->partially_full_buffer, slab);
+    }
+
+  } else if (magic == LARGE_MAGIC) {
+    if ((uintptr_t)ptr != page + sizeof(LargeHeader))
+      goto exit_path;
+    LargeHeader *header = (LargeHeader *)page;
+    vmm_free((uint32_t)page, header->npages);
+  }
+
+exit_path:
+  irq_restore(f);
+  return;
 }
