@@ -21,16 +21,6 @@ static AddressSpace boot_space;
 
 #define PAGE_PRESENT (1u << 0)
 
-static inline uint32_t irq_save(void) {
-  uint32_t f;
-  __asm__ volatile("pushfl; popl %0; cli" : "=r"(f)::"memory");
-  return f;
-}
-static inline void irq_restore(uint32_t f) {
-  if (f & (1u << 9))
-    __asm__ volatile("sti" ::: "memory");
-}
-
 static uint32_t acquire_node(void) {
   uint32_t node_idx = spare_head;
   if (node_idx != VMM_NIL)

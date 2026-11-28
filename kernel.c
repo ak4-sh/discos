@@ -1,4 +1,5 @@
 #include "interrupts.h"
+#include "kernel_allocator.h"
 #include "mem_utils.h"
 #include "pmm.h"
 #include "scheduling.h"
@@ -173,6 +174,8 @@ void kernel_main(uint32_t magic, uint32_t boot_info_address) {
   setup_gdt();
   idt_init();
   vmm_init();
+  if (kmalloc_init())
+    fatal("kmalloc setup failed");
 
   start_interrupts();
 
