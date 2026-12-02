@@ -50,6 +50,17 @@ typedef struct {
   Inode *inodes;
 } RamDisk;
 
+typedef char FileName[14];
+
+typedef struct {
+  FileName name;
+  uint16_t inode_idx;
+} DirectoryEntry;
+
+typedef struct {
+  DirectoryEntry entries[16];
+} DirBlock;
+
 static RamDisk rd;
 static char INODE_REG[] = "reg";
 static char INODE_DIR[] = "dir";
@@ -67,6 +78,15 @@ static inline void *memcpy(void *dst, const void *src, size_t n) {
   void *ret = dst;
   __asm__ volatile("rep movsb" : "+D"(dst), "+S"(src), "+c"(n) : : "memory");
   return ret;
+}
+
+static inline int memcmp(void *dst, const void *src, size_t n) {
+  const uint8_t *p = dst, *q = src;
+  if (n == 0)
+    return 0;
+
+  __asm__ volatile("repe cmpsb" : "+S"(p), "+D"(q), "+c"(n) : : "memory", "cc");
+  return (int)*(p - 1) - (int)*(q - 1);
 }
 
 static void set_inode_as_dir(Inode *inode) {
@@ -320,4 +340,101 @@ bool get_inode_block(Inode *i, uint32_t n, uint32_t *res, bool alloc) {
     return true;
   *res = *slot;
   return false;
+}
+
+bool search_dir(Inode *d, const FileName *n, uint32_t *res) {
+  uint32_t num_entries = d->size / sizeof(DirectoryEntry);
+  for (uint32_t i = 0; i < num_entries; i++) {
+    uint32_t dir_block = i / 16;
+    uint32_t offset = i % 16;
+    uint32_t block_idx;
+    if (get_inode_block(d, dir_block, &block_idx, false))
+      return true;
+
+    DirBlock *db = (DirBlock *)(rd.ptr + block_idx * RAMDISK_BLOCK_SIZE);
+    DirectoryEntry *e = &db->entries[offset];
+
+    if (e->name[0] == '\0')
+      continue;
+
+    if (memcmp((void *)e->name, (void *)n, sizeof(FileName)) == 0) {
+      *res = e->inode_idx;
+      return false;
+    }
+  }
+  return true;
+}
+
+bool dir_remove(Inode *d, const FileName *n) {
+  uint32_t num_entries = d->size / sizeof(DirectoryEntry);
+  for (uint32_t i = 0; i < num_entries; i++) {
+
+    uint32_t dir_block = i / 16;
+    uint32_t offset = i % 16;
+    uint32_t block_idx;
+    bool is_last_slot = i == num_entries - 1;
+    if (get_inode_block(d, dir_block, &block_idx, false))
+      return true;
+
+    DirBlock *db = (DirBlock *)(rd.ptr + block_idx * RAMDISK_BLOCK_SIZE);
+    DirectoryEntry *e = &db->entries[offset];
+
+    if (e->name[0] == '\0')
+      continue;
+
+    if (memcmp((void *)e->name, (void *)n, sizeof(FileName)) == 0) {
+      mem_zero(e, sizeof(DirectoryEntry));
+      if (is_last_slot)
+        d->size -= sizeof(DirectoryEntry);
+
+      return false;
+    }
+  }
+  return true;
+}
+
+bool dir_add(Inode *d, const DirectoryEntry e) {
+  uint32_t num_entries = d->size / sizeof(DirectoryEntry);
+  uint32_t block_idx;
+  for (uint32_t i = 0; i < num_entries; i++) {
+    uint32_t dir_block = i / 16;
+    uint32_t offset = i % 16;
+    if (get_inode_block(d, dir_block, &block_idx, false))
+      return true;
+
+    DirBlock *db = (DirBlock *)(rd.ptr + block_idx * RAMDISK_BLOCK_SIZE);
+    DirectoryEntry *slot = &db->entries[offset];
+
+    if (slot->name[0] == '\0') {
+      *slot = e;
+      return false;
+    }
+  }
+
+  if (get_inode_block(d, num_entries / 16, &block_idx, true))
+    return true;
+
+  DirBlock *db = (DirBlock *)(rd.ptr + block_idx * RAMDISK_BLOCK_SIZE);
+  db->entries[num_entries % 16] = e;
+  d->size += sizeof(DirectoryEntry);
+  return false;
+}
+
+bool is_dir_empty(Inode *d) {
+  uint32_t num_entries = d->size / sizeof(DirectoryEntry);
+  uint32_t block_idx;
+
+  for (uint32_t i = 0; i < num_entries; i++) {
+    uint32_t dir_block = i / 16;
+    uint32_t offset = i % 16;
+
+    if (get_inode_block(d, dir_block, &block_idx, false))
+      return false;
+
+    DirBlock *db = (DirBlock *)(rd.ptr + block_idx * RAMDISK_BLOCK_SIZE);
+    DirectoryEntry *slot = &db->entries[offset];
+    if (slot->name[0] != '\0')
+      return false;
+  }
+  return true;
 }
