@@ -209,7 +209,7 @@ bool free_inode_blocks(Inode *inode) {
       IndexBlock *b =
           (IndexBlock *)(rd.ptr + inode->location[8] * RAMDISK_BLOCK_SIZE);
 
-      for (uint32_t j = 0; j < 64; j++) {
+      for (uint32_t j = 0; j < RAMDISK_BLOCK_SIZE / sizeof(uint32_t); j++) {
         if (b->blocks[j] != 0) {
           if (free_block(b->blocks[j]))
             return true;
@@ -260,5 +260,50 @@ bool free_inode(uint32_t idx) {
   free_inode_blocks(inode);
   mem_zero(inode, sizeof(Inode));
   rd.sb->free_inodes++;
+  return false;
+}
+
+bool get_inode_block(Inode *i, uint32_t n, uint32_t *res) {
+  if (n < 8) {
+    *res = i->location[n];
+  } else if (n >= 8 && n < 72) {
+    // index block location is zeroed out
+    if (i->location[8] == 0)
+      return true;
+
+    IndexBlock *ib =
+        (IndexBlock *)(rd.ptr + i->location[8] * RAMDISK_BLOCK_SIZE);
+
+    uint32_t single_indirect_offset = n - 8;
+    *res = ib->blocks[single_indirect_offset];
+  } else if (n >= 72 && n < 4168) {
+
+    if (i->location[9] == 0)
+      return true;
+
+    IndexBlock *ob =
+        (IndexBlock *)(rd.ptr + i->location[9] * RAMDISK_BLOCK_SIZE);
+
+    uint32_t single_indirect_offset = (n - 72) / 64;
+
+    if (ob->blocks[single_indirect_offset] == 0)
+      return true;
+
+    IndexBlock *ib =
+        (IndexBlock *)(rd.ptr +
+                       ob->blocks[single_indirect_offset] * RAMDISK_BLOCK_SIZE);
+
+    uint32_t double_indirect_offset = (n - 72) % 64;
+
+    if (ib->blocks[double_indirect_offset] == 0)
+      return true;
+
+    *res = ib->blocks[double_indirect_offset];
+  } else {
+    return true;
+  }
+
+  if (*res == 0)
+    return true;
   return false;
 }
