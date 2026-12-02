@@ -263,22 +263,35 @@ bool free_inode(uint32_t idx) {
   return false;
 }
 
-bool get_inode_block(Inode *i, uint32_t n, uint32_t *res) {
+static bool ensure_block(uint32_t *i, bool alloc) {
+  if (*i != 0)
+    return false;
+
+  if (!alloc)
+    // block not present and no allocation to be done
+    return true;
+
+  return alloc_block(i);
+}
+
+bool get_inode_block(Inode *i, uint32_t n, uint32_t *res, bool alloc) {
+  uint32_t *slot;
+
   if (n < 8) {
-    *res = i->location[n];
+    slot = &i->location[n];
   } else if (n >= 8 && n < 72) {
     // index block location is zeroed out
-    if (i->location[8] == 0)
+    if (ensure_block(&i->location[8], alloc))
       return true;
 
     IndexBlock *ib =
         (IndexBlock *)(rd.ptr + i->location[8] * RAMDISK_BLOCK_SIZE);
 
     uint32_t single_indirect_offset = n - 8;
-    *res = ib->blocks[single_indirect_offset];
+    slot = &ib->blocks[single_indirect_offset];
   } else if (n >= 72 && n < 4168) {
 
-    if (i->location[9] == 0)
+    if (ensure_block(&i->location[9], alloc))
       return true;
 
     IndexBlock *ob =
@@ -286,7 +299,7 @@ bool get_inode_block(Inode *i, uint32_t n, uint32_t *res) {
 
     uint32_t single_indirect_offset = (n - 72) / 64;
 
-    if (ob->blocks[single_indirect_offset] == 0)
+    if (ensure_block(&ob->blocks[single_indirect_offset], alloc))
       return true;
 
     IndexBlock *ib =
@@ -295,15 +308,16 @@ bool get_inode_block(Inode *i, uint32_t n, uint32_t *res) {
 
     uint32_t double_indirect_offset = (n - 72) % 64;
 
-    if (ib->blocks[double_indirect_offset] == 0)
+    if (ensure_block(&ib->blocks[double_indirect_offset], alloc))
       return true;
 
-    *res = ib->blocks[double_indirect_offset];
+    slot = &ib->blocks[double_indirect_offset];
   } else {
     return true;
   }
 
-  if (*res == 0)
+  if (ensure_block(slot, alloc))
     return true;
+  *res = *slot;
   return false;
 }
