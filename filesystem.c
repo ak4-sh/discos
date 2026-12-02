@@ -123,5 +123,50 @@ bool filesystem_init(void) {
   rd.sb->free_inodes--;
   set_inode_as_dir(root);
 
+  for (int i = 0; i < DATA_BLOCKS_START; i++) {
+    mark_occupied(i);
+  }
+
+  return false;
+}
+
+bool alloc_block(uint32_t *res) {
+  if (rd.sb->free_blocks == 0) {
+    return true;
+  }
+
+  uint32_t start = rd.sb->first_free_block - DATA_BLOCKS_START;
+  for (uint32_t i = 0; i < NUM_DATA_BLOCKS; i++) {
+    uint32_t idx = DATA_BLOCKS_START + (start + i) % NUM_DATA_BLOCKS;
+
+    if (is_free(idx)) {
+      mark_occupied(idx);
+      *res = idx;
+      rd.sb->free_blocks--;
+      if (idx + 1 < TOTAL_BLOCKS) {
+        rd.sb->first_free_block = idx + 1;
+      } else {
+        rd.sb->first_free_block = DATA_BLOCKS_START;
+      }
+      mem_zero(rd.ptr + (idx * RAMDISK_BLOCK_SIZE), RAMDISK_BLOCK_SIZE);
+      return false;
+    }
+  }
+  return true;
+}
+
+bool free_block(uint32_t idx) {
+  if (idx < DATA_BLOCKS_START || idx >= TOTAL_BLOCKS) {
+    return true;
+  }
+
+  if (is_free(idx))
+    return true;
+
+  mark_free(idx);
+  rd.sb->free_blocks++;
+  rd.sb->first_free_block =
+      idx < rd.sb->first_free_block ? idx : rd.sb->first_free_block;
+
   return false;
 }
