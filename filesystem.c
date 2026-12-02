@@ -41,6 +41,10 @@ typedef struct {
 } Inode;
 
 typedef struct {
+  uint32_t blocks[RAMDISK_BLOCK_SIZE / sizeof(uint32_t)];
+} IndexBlock;
+
+typedef struct {
   uint8_t *ptr;
   SuperBlock *sb;
   Inode *inodes;
@@ -168,5 +172,93 @@ bool free_block(uint32_t idx) {
   rd.sb->first_free_block =
       idx < rd.sb->first_free_block ? idx : rd.sb->first_free_block;
 
+  return false;
+}
+
+bool alloc_inode(bool is_reg, uint32_t *res) {
+  if (rd.sb->free_inodes == 0)
+    return true;
+
+  for (int i = 0; i < NUM_INODES; i++) {
+    Inode *inode = &rd.inodes[i];
+    if (inode->type[0] == 0) {
+      mem_zero(inode, sizeof(Inode));
+      if (is_reg)
+        set_inode_as_reg(inode);
+      else
+        set_inode_as_dir(inode);
+
+      rd.sb->free_inodes--;
+      *res = i;
+      return false;
+    }
+  }
+  return true;
+}
+
+bool free_inode_blocks(Inode *inode) {
+  for (uint32_t i = 0; i < 10; i++) {
+    if (inode->location[i] == 0)
+      continue;
+
+    if (i < 8) {
+      if (free_block(inode->location[i])) {
+        return true;
+      }
+    } else if (i == 8) {
+      IndexBlock *b =
+          (IndexBlock *)(rd.ptr + inode->location[8] * RAMDISK_BLOCK_SIZE);
+
+      for (uint32_t j = 0; j < 64; j++) {
+        if (b->blocks[j] != 0) {
+          if (free_block(b->blocks[j]))
+            return true;
+        }
+      }
+
+      if (free_block(inode->location[i]))
+        return true;
+
+    } else if (i == 9) {
+      IndexBlock *outer_idx_block =
+          (IndexBlock *)(rd.ptr + inode->location[9] * RAMDISK_BLOCK_SIZE);
+
+      for (uint32_t j = 0; j < RAMDISK_BLOCK_SIZE / sizeof(uint32_t); j++) {
+        if (outer_idx_block->blocks[j] == 0)
+          continue;
+
+        IndexBlock *inner_block =
+            (IndexBlock *)(rd.ptr +
+                           outer_idx_block->blocks[j] * RAMDISK_BLOCK_SIZE);
+
+        for (uint32_t k = 0; k < RAMDISK_BLOCK_SIZE / sizeof(uint32_t); k++) {
+          if (inner_block->blocks[k] != 0) {
+            if (free_block(inner_block->blocks[k]))
+              return true;
+          }
+        }
+        if (free_block(outer_idx_block->blocks[j]))
+          return true;
+      }
+      if (free_block(inode->location[9]))
+        return true;
+    }
+  }
+  return false;
+}
+
+bool free_inode(uint32_t idx) {
+  if (idx >= NUM_INODES || idx == 0)
+    return true;
+
+  Inode *inode = &rd.inodes[idx];
+  if (inode->type[0] == 0) {
+    // inode already free, so this is a double free
+    return true;
+  }
+
+  free_inode_blocks(inode);
+  mem_zero(inode, sizeof(Inode));
+  rd.sb->free_inodes++;
   return false;
 }
