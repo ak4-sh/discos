@@ -73,6 +73,33 @@ static void set_inode_as_reg(Inode *inode) {
   memcpy(inode->type, &INODE_REG, 4);
 }
 
+static uint8_t *get_bitmap(void) {
+  return rd.ptr + BITMAP_STARTING_IDX * RAMDISK_BLOCK_SIZE;
+}
+
+static void mark_occupied(uint32_t idx) {
+  uint8_t *bitmap = get_bitmap();
+  uint32_t bit = idx % 8;
+  uint32_t byte_idx = idx / 8;
+  bitmap[byte_idx] |= (1u << bit);
+}
+
+static bool is_occupied(uint32_t idx) {
+  uint8_t *bitmap = get_bitmap();
+  uint32_t bit = idx % 8;
+  uint32_t byte_idx = idx / 8;
+  return bitmap[byte_idx] & (1u << bit);
+}
+
+static bool is_free(uint32_t idx) { return !is_occupied(idx); }
+
+static void mark_free(uint32_t idx) {
+  uint8_t *bitmap = get_bitmap();
+  uint32_t bit = idx % 8;
+  uint32_t byte_idx = idx / 8;
+  bitmap[byte_idx] &= ~(1u << bit);
+}
+
 bool filesystem_init(void) {
 
   uint32_t virt_addr;
@@ -93,6 +120,7 @@ bool filesystem_init(void) {
 
   Inode *root = &rd.inodes[0];
   root->size = 0;
+  rd.sb->free_inodes--;
   set_inode_as_dir(root);
 
   return false;
