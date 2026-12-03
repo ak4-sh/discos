@@ -636,3 +636,37 @@ out:
   kfree(o);
   return err;
 }
+
+int create_node(char *p, bool is_reg) {
+  uint32_t res;
+  FileName n;
+
+  if (path_parent(p, &res, &n) == true) {
+    return -1;
+  }
+
+  Inode *dir = &rd.inodes[res];
+
+  uint32_t existing;
+  if (!search_dir(dir, &n, &existing))
+    return -1;
+
+  uint32_t file_idx;
+
+  DirectoryEntry e = {0};
+  memcpy(e.name, &n, sizeof(FileName));
+  if (alloc_inode(is_reg, &file_idx))
+    return -1;
+  e.inode_idx = file_idx;
+
+  if (dir_add(dir, e)) {
+    free_inode(file_idx);
+    return -1;
+  }
+
+  return 0;
+}
+
+int rd_creat(char *p) { return create_node(p, true); }
+
+int rd_mkdir(char *p) { return create_node(p, false); }
