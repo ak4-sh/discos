@@ -133,6 +133,84 @@ static size_t strnlen(const char *buf) {
   return len;
 }
 
+static bool split(const char *in, const char d, char ***out, size_t *n) {
+  size_t len = 0;
+  len = strnlen(in);
+  size_t l = 0, r = 0;
+  size_t buf_len = 8;
+  size_t words_found = 0;
+
+  char **res = kmalloc(sizeof(char *) * buf_len);
+  if (res == NULL) {
+    goto cleanup_routine;
+  }
+
+  while (r < len) {
+    if (in[r] == d) {
+      size_t word_len = (r - l + 1);
+      char *tmp = kmalloc(word_len * sizeof(char));
+
+      if (tmp == NULL)
+        goto cleanup_routine;
+
+      memcpy(tmp, in + l, (r - l));
+      tmp[r - l] = '\0';
+
+      if (words_found + 1 == buf_len) {
+        buf_len *= 2;
+        char **new_buf = kmalloc(buf_len * sizeof(char *));
+
+        if (new_buf == NULL) {
+          kfree(tmp);
+          goto cleanup_routine;
+        }
+
+        memcpy(new_buf, res, words_found * sizeof(char *));
+        kfree(res);
+        res = new_buf;
+      }
+      res[words_found] = tmp;
+
+      words_found++;
+      l = r + 1;
+    }
+    r++;
+  }
+  if (l < len) {
+    if (words_found + 1 == buf_len) {
+      buf_len++;
+      char **new_buf = kmalloc(buf_len * sizeof(char *));
+
+      if (new_buf == NULL)
+        goto cleanup_routine;
+
+      memcpy(new_buf, res, words_found * sizeof(char *));
+      kfree(res);
+      res = new_buf;
+    }
+
+    char *tmp = kmalloc(len - l + 1 * sizeof(char));
+    if (tmp == NULL)
+      goto cleanup_routine;
+
+    memcpy(tmp, in + l, len - l);
+    tmp[len - l] = '\0';
+    res[words_found] = tmp;
+    words_found++;
+  }
+
+  *out = res;
+  *n = words_found;
+  return false;
+cleanup_routine:
+  for (size_t i = 0; i < words_found; i++) {
+    kfree(res[i]);
+  }
+
+  kfree(res);
+  return true;
+}
+
 bool filesystem_init(void) {
 
   uint32_t virt_addr;
