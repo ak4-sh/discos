@@ -21,6 +21,7 @@
 #define INODES_PER_BLOCK (RAMDISK_BLOCK_SIZE / INODE_SIZE)
 #define NUM_INODES (INODE_ARR_SIZE * INODES_PER_BLOCK)
 
+#define MAX_PATHNAME_LEN 300
 typedef struct {
   uint8_t data[RAMDISK_BLOCK_SIZE];
 } Block;
@@ -122,6 +123,14 @@ static void mark_free(uint32_t idx) {
   uint32_t bit = idx % 8;
   uint32_t byte_idx = idx / 8;
   bitmap[byte_idx] &= ~(1u << bit);
+}
+
+static size_t strnlen(const char *buf) {
+  size_t len = 0;
+  while (len < MAX_PATHNAME_LEN && buf[len] != '\0') {
+    len++;
+  }
+  return len;
 }
 
 bool filesystem_init(void) {
