@@ -571,3 +571,68 @@ bool path_lookup(const char *p, uint32_t *res) {
     *res = cur;
   return err;
 }
+
+bool path_parent(const char *pth, uint32_t *p, FileName *n) {
+  if (pth == NULL || pth[0] != '/')
+    return true;
+
+  char **o = NULL;
+  size_t l = 0;
+  if (split(pth, '/', &o, &l))
+    return true;
+
+  bool err = false;
+
+  size_t last = l;
+  for (size_t k = l; k-- > 0;) {
+    if (o[k][0] != '\0') {
+      last = k;
+      break;
+    }
+  }
+  if (last == l) {
+    err = true;
+    goto out;
+  }
+
+  uint32_t cur = 0;
+  for (size_t k = 0; k < last; k++) {
+    size_t len = strnlen(o[k]);
+    if (len == 0)
+      continue;
+    if (len > sizeof(FileName)) {
+      err = true;
+      goto out;
+    }
+
+    FileName name = {0};
+    memcpy(name, o[k], len);
+
+    Inode *dir = &rd.inodes[cur];
+    if (memcmp(dir->type, INODE_DIR, 4) != 0 || search_dir(dir, &name, &cur)) {
+      err = true;
+      goto out;
+    }
+  }
+
+  if (memcmp(rd.inodes[cur].type, INODE_DIR, 4) != 0) {
+    err = true;
+    goto out;
+  }
+
+  size_t len = strnlen(o[last]);
+  if (len > sizeof(FileName)) {
+    err = true;
+    goto out;
+  }
+  FileName tmp = {0};
+  memcpy(tmp, o[last], len);
+  memcpy(*n, tmp, sizeof(FileName));
+  *p = cur;
+
+out:
+  for (size_t k = 0; k < l; k++)
+    kfree(o[k]);
+  kfree(o);
+  return err;
+}
