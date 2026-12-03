@@ -525,3 +525,49 @@ bool is_dir_empty(Inode *d) {
   }
   return true;
 }
+
+bool path_lookup(const char *p, uint32_t *res) {
+  if (p == NULL || p[0] != '/')
+    return true;
+
+  size_t n = 0;
+  char **o = NULL;
+  if (split(p, '/', &o, &n))
+    return true;
+
+  bool err = false;
+  uint32_t cur = 0;
+
+  for (size_t k = 0; k < n; k++) {
+    size_t len = strnlen(o[k]);
+
+    if (len == 0)
+      continue;
+
+    if (len > sizeof(FileName)) {
+      err = true;
+      break;
+    }
+
+    FileName name = {0};
+    memcpy(name, o[k], len);
+
+    Inode *dir = &rd.inodes[cur];
+    if (memcmp(dir->type, INODE_DIR, 4) != 0) {
+      err = true;
+      break;
+    }
+    if (search_dir(dir, &name, &cur)) {
+      err = true;
+      break;
+    }
+  }
+
+  for (size_t k = 0; k < n; k++)
+    kfree(o[k]);
+  kfree(o);
+
+  if (!err)
+    *res = cur;
+  return err;
+}
