@@ -13,6 +13,7 @@
 #define INODE_STARTING_IDX 1
 #define SUPERBLOCK_IDX 0
 #define BITMAP_BLOCKS 4
+#define DIRENTRY_SIZE 16
 #define REQ_PAGES (FILESYSTEM_SIZE / 4096)
 
 #define BITMAP_STARTING_IDX (INODE_STARTING_IDX + INODE_ARR_SIZE)
@@ -21,8 +22,10 @@
 #define NUM_DATA_BLOCKS (TOTAL_BLOCKS - DATA_BLOCKS_START)
 #define INODES_PER_BLOCK (RAMDISK_BLOCK_SIZE / INODE_SIZE)
 #define NUM_INODES (INODE_ARR_SIZE * INODES_PER_BLOCK)
-#define DIRENTRY_SIZE 16
 #define DIRENTRY_PER_BLOCK (RAMDISK_BLOCK_SIZE / DIRENTRY_SIZE)
+
+#define FD_UNUSED UINT32_MAX
+#define FD_RESERVED (UINT32_MAX - 1)
 
 #define MAX_PATHNAME_LEN 300
 typedef struct Block {
@@ -65,14 +68,7 @@ typedef struct {
   DirectoryEntry entries[DIRENTRY_PER_BLOCK];
 } DirBlock;
 
-typedef struct Fd {
-  uint32_t c;
-  Inode *i;
-} Fd;
-
-typedef struct FdTable {
-  Fd *fds;
-} FdTable;
+static OpenFileTable *oft = NULL;
 
 static RamDisk rd;
 static char INODE_REG[] = "reg";
@@ -237,12 +233,17 @@ cleanup_routine:
   return true;
 }
 
-bool filesystem_init(void) {
+bool filesystem_init(OpenFileTable *table) {
+
+  if (table == NULL)
+    fatal("passed null open file table pointer");
 
   uint32_t virt_addr;
   if (vmm_alloc(REQ_PAGES, PAGE_WRITABLE, &virt_addr)) {
     fatal("Failed to allocate 2 MB for filesystem");
   }
+
+  oft = table;
 
   rd.ptr = (uint8_t *)(uintptr_t)virt_addr;
   mem_zero(rd.ptr, FILESYSTEM_SIZE);
@@ -667,3 +668,128 @@ int create_node(char *p, bool is_reg) {
 int rd_creat(char *p) { return create_node(p, true); }
 
 int rd_mkdir(char *p) { return create_node(p, false); }
+
+bool fd_table_init(FdTable **t, size_t capacity) {
+  if (t == NULL || capacity == 0 ||
+      capacity > SIZE_MAX / sizeof(FileDescriptor))
+    return true;
+
+  FdTable *table = kmalloc(sizeof(*table));
+
+  if (table == NULL)
+    return true;
+
+  FileDescriptor *fds = kmalloc(capacity * sizeof(FileDescriptor));
+  if (fds == NULL) {
+    kfree(table);
+    return true;
+  }
+
+  for (size_t i = 0; i < capacity; i++) {
+    if (i < 3)
+      fds[i] = FD_RESERVED;
+    else
+      fds[i] = FD_UNUSED;
+  }
+
+  table->fds = fds;
+  table->max_count = capacity;
+  *t = table;
+  return false;
+}
+
+bool openfile_table_init(OpenFileTable **t, size_t capacity) {
+  if (t == NULL || capacity == 0 || capacity > SIZE_MAX / sizeof(File))
+    return true;
+
+  OpenFileTable *table = kmalloc(sizeof(*table));
+  if (table == NULL)
+    return true;
+
+  File *files = kmalloc(sizeof(*files) * capacity);
+  if (files == NULL) {
+    kfree(table);
+    return true;
+  }
+
+  for (size_t i = 0; i < capacity; i++)
+    files[i] = (File){0};
+
+  table->files = files;
+  table->max_count = capacity;
+  *t = table;
+  return false;
+}
+
+bool alloc_open_file(OpenFileTable *t, Inode *i, uint32_t *idx) {
+  if (t == NULL || i == NULL || idx == NULL)
+    return true;
+
+  for (size_t j = 0; j < t->max_count; j++) {
+    if (t->files[j].i == NULL) {
+      t->files[j].i = i;
+      t->files[j].c = 0;
+      *idx = (uint32_t)j;
+      return false;
+    }
+  }
+  return true;
+}
+
+bool release_open_file(OpenFileTable *t, uint32_t i) {
+  if (t == NULL)
+    return true;
+
+  if (i >= t->max_count)
+    return true;
+
+  if (t->files[i].i == NULL)
+    return true;
+
+  t->files[i] = (File){0};
+  return false;
+}
+
+bool alloc_fd(FdTable *t, uint32_t i, FileDescriptor *fd) {
+  if (t == NULL || fd == NULL || i == FD_UNUSED || i == FD_RESERVED)
+    return true;
+
+  for (size_t j = 0; j < t->max_count; j++) {
+    if (t->fds[j] != FD_UNUSED)
+      continue;
+
+    t->fds[j] = i;
+    *fd = (FileDescriptor)j;
+    return false;
+  }
+
+  return true;
+}
+
+bool remove_fd(FdTable *t, FileDescriptor fd) {
+  if (t == NULL || fd >= t->max_count || t->fds[fd] == FD_RESERVED ||
+      t->fds[fd] == FD_UNUSED)
+    return true;
+
+  t->fds[fd] = UINT32_MAX;
+  return false;
+}
+
+bool resolve_fd(FdTable *fds, OpenFileTable *files, FileDescriptor fd,
+                File **file) {
+  if (fds == NULL || files == NULL || fd >= fds->max_count || file == NULL)
+    return true;
+
+  uint32_t file_idx = fds->fds[fd];
+
+  if (file_idx == FD_RESERVED || file_idx >= files->max_count ||
+      file_idx == FD_UNUSED)
+    return true;
+
+  File *f = &files->files[file_idx];
+  if (f->i == NULL)
+    return true;
+
+  *file = f;
+  return false;
+}

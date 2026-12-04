@@ -1,6 +1,7 @@
 #ifndef FILESYSTEM_H
 #define FILESYSTEM_H
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 typedef struct RamDisk RamDisk;
@@ -10,9 +11,37 @@ typedef struct Inode Inode;
 typedef struct Directory Directory;
 typedef struct DirectoryEntry DirectoryEntry;
 typedef struct DirectoryBlock DirectoryBlock;
-bool filesystem_init(void);
-typedef struct Fd Fd;
-typedef struct FdTable FdTable;
+
+typedef uint32_t FileDescriptor;
+
+typedef struct File {
+  uint32_t c;
+  Inode *i;
+} File;
+
+typedef struct FdTable {
+  FileDescriptor *fds;
+  size_t max_count;
+} FdTable;
+
+typedef struct OpenFileTable {
+  File *files;
+  size_t max_count;
+} OpenFileTable;
 
 bool get_inode_block(Inode *i, uint32_t n, uint32_t *res, bool alloc);
+
+bool fd_table_init(FdTable **t, size_t capacity);
+bool openfile_table_init(OpenFileTable **t, size_t capacity);
+
+bool alloc_open_file(OpenFileTable *table, Inode *inode, uint32_t *file_idx);
+bool release_open_file(OpenFileTable *table, uint32_t file_idx);
+
+bool alloc_fd(FdTable *table, uint32_t file_idx, FileDescriptor *fd);
+bool remove_fd(FdTable *table, FileDescriptor fd);
+
+bool resolve_fd(FdTable *fds, OpenFileTable *files, FileDescriptor fd,
+                File **file);
+
+bool filesystem_init(OpenFileTable *t);
 #endif

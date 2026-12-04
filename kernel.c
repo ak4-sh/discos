@@ -185,7 +185,14 @@ void kernel_main(uint32_t magic, uint32_t boot_info_address) {
   }
 
   scheduler_init();
-  filesystem_init();
+  OpenFileTable *t = NULL;
+  if (openfile_table_init(&t, 128))
+    fatal("failed to initialise open file table");
+
+  if (t == NULL)
+    fatal("error in setting up open file table");
+
+  filesystem_init(t);
   set_cursor((2) * WIDTH);
   print("File system initialised successfully", 7);
   screen_copy();
