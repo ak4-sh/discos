@@ -388,7 +388,9 @@ bool free_inode(uint32_t idx) {
     return true;
   }
 
-  free_inode_blocks(inode);
+  if (free_inode_blocks(inode))
+    return true;
+
   mem_zero(inode, sizeof(Inode));
   rd.sb->free_inodes++;
   return false;
@@ -949,4 +951,71 @@ int rd_write(int open_file_idx, char *addr, int n) {
   }
 
   return (int)to_be_written;
+}
+
+int rd_lseek(int open_file_idx, int offset) {
+  if (open_file_idx < 0 || offset < 0)
+    return -1;
+
+  if (open_file_idx > UINT32_MAX || offset > UINT32_MAX)
+    return -1;
+
+  uint32_t idx = (uint32_t)open_file_idx;
+  uint32_t n = (uint32_t)offset;
+
+  if (oft->max_count <= idx)
+    return -1;
+
+  File *file = &oft->files[idx];
+  if (file == NULL || file->i == NULL)
+    return -1;
+
+  Inode *i = file->i;
+  if (memcmp(i->type, INODE_DIR, sizeof(INODE_DIR)) == 0)
+    return -1;
+
+  if (n > i->size)
+    n = i->size;
+
+  file->c = n;
+  return (int)n;
+}
+
+int rd_unlink(char *p) {
+  uint32_t n;
+  if (path_lookup(p, &n))
+    return -1;
+
+  if (n == 0)
+    // root dir
+    return -1;
+
+  Inode *i = &rd.inodes[n];
+
+  for (size_t c = 0; c < oft->max_count; c++) {
+    if (oft->files[c].i == i) {
+      return -1;
+    }
+  }
+
+  // we know the file isn't open. We still need
+  //  to check if it's a dir, and if so if it has any contents
+  //
+  bool is_dir = memcmp(i->type, INODE_DIR, sizeof(INODE_DIR)) == 0;
+
+  if (is_dir && !is_dir_empty(i))
+    return -1;
+
+  uint32_t parent_idx;
+  FileName name;
+  if (path_parent(p, &parent_idx, &name))
+    return -1;
+
+  if (dir_remove(&rd.inodes[parent_idx], &name))
+    return -1;
+
+  if (free_inode(n))
+    return -1;
+
+  return 0;
 }
