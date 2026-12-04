@@ -21,6 +21,8 @@
 #define NUM_DATA_BLOCKS (TOTAL_BLOCKS - DATA_BLOCKS_START)
 #define INODES_PER_BLOCK (RAMDISK_BLOCK_SIZE / INODE_SIZE)
 #define NUM_INODES (INODE_ARR_SIZE * INODES_PER_BLOCK)
+#define DIRENTRY_SIZE 16
+#define DIRENTRY_PER_BLOCK (RAMDISK_BLOCK_SIZE / DIRENTRY_SIZE)
 
 #define MAX_PATHNAME_LEN 300
 typedef struct Block {
@@ -60,7 +62,7 @@ typedef struct DirectoryEntry {
 } DirectoryEntry;
 
 typedef struct {
-  DirectoryEntry entries[16];
+  DirectoryEntry entries[DIRENTRY_PER_BLOCK];
 } DirBlock;
 
 typedef struct Fd {
@@ -100,6 +102,10 @@ static inline int memcmp(void *dst, const void *src, size_t n) {
   return (int)*(p - 1) - (int)*(q - 1);
 }
 
+static void *block_address(uint32_t block_idx) {
+  return rd.ptr + block_idx * RAMDISK_BLOCK_SIZE;
+}
+
 static void set_inode_as_dir(Inode *inode) {
   memcpy(inode->type, &INODE_DIR, 4);
 }
@@ -108,19 +114,17 @@ static void set_inode_as_reg(Inode *inode) {
   memcpy(inode->type, &INODE_REG, 4);
 }
 
-static uint8_t *get_bitmap(void) {
-  return rd.ptr + BITMAP_STARTING_IDX * RAMDISK_BLOCK_SIZE;
-}
+static uint8_t *get_bitmap(void) { return block_address(BITMAP_STARTING_IDX); }
 
 static bool get_dir_entry(Inode *dir, uint32_t idx, bool allocate,
                           DirectoryEntry **res) {
   uint32_t block_idx;
 
-  if (get_inode_block(dir, idx / 16, &block_idx, allocate))
+  if (get_inode_block(dir, idx / DIRENTRY_PER_BLOCK, &block_idx, allocate))
     return true;
 
-  DirBlock *block = (DirBlock *)(rd.ptr + block_idx * RAMDISK_BLOCK_SIZE);
-  *res = &block->entries[idx % 16];
+  DirBlock *block = block_address(block_idx);
+  *res = &block->entries[idx % DIRENTRY_PER_BLOCK];
   return false;
 }
 
@@ -243,13 +247,13 @@ bool filesystem_init(void) {
   rd.ptr = (uint8_t *)(uintptr_t)virt_addr;
   mem_zero(rd.ptr, FILESYSTEM_SIZE);
 
-  SuperBlock *sb = (SuperBlock *)rd.ptr;
+  SuperBlock *sb = block_address(SUPERBLOCK_IDX);
 
   sb->free_inodes = NUM_INODES;
   sb->free_blocks = NUM_DATA_BLOCKS;
   sb->first_free_block = DATA_BLOCKS_START;
   rd.sb = sb;
-  rd.inodes = (Inode *)(rd.ptr + INODE_STARTING_IDX * RAMDISK_BLOCK_SIZE);
+  rd.inodes = block_address(INODE_STARTING_IDX);
 
   Inode *root = &rd.inodes[0];
   root->size = 0;
@@ -281,7 +285,7 @@ bool alloc_block(uint32_t *res) {
       } else {
         rd.sb->first_free_block = DATA_BLOCKS_START;
       }
-      mem_zero(rd.ptr + (idx * RAMDISK_BLOCK_SIZE), RAMDISK_BLOCK_SIZE);
+      mem_zero(block_address(idx), RAMDISK_BLOCK_SIZE);
       return false;
     }
   }
@@ -335,9 +339,8 @@ bool free_inode_blocks(Inode *inode) {
         return true;
       }
     } else if (i == 8) {
-      IndexBlock *b =
-          (IndexBlock *)(rd.ptr + inode->location[8] * RAMDISK_BLOCK_SIZE);
 
+      IndexBlock *b = block_address(inode->location[8]);
       for (uint32_t j = 0; j < RAMDISK_BLOCK_SIZE / sizeof(uint32_t); j++) {
         if (b->blocks[j] != 0) {
           if (free_block(b->blocks[j]))
@@ -349,16 +352,13 @@ bool free_inode_blocks(Inode *inode) {
         return true;
 
     } else if (i == 9) {
-      IndexBlock *outer_idx_block =
-          (IndexBlock *)(rd.ptr + inode->location[9] * RAMDISK_BLOCK_SIZE);
+      IndexBlock *outer_idx_block = block_address(inode->location[9]);
 
       for (uint32_t j = 0; j < RAMDISK_BLOCK_SIZE / sizeof(uint32_t); j++) {
         if (outer_idx_block->blocks[j] == 0)
           continue;
 
-        IndexBlock *inner_block =
-            (IndexBlock *)(rd.ptr +
-                           outer_idx_block->blocks[j] * RAMDISK_BLOCK_SIZE);
+        IndexBlock *inner_block = block_address(outer_idx_block->blocks[j]);
 
         for (uint32_t k = 0; k < RAMDISK_BLOCK_SIZE / sizeof(uint32_t); k++) {
           if (inner_block->blocks[k] != 0) {
@@ -413,8 +413,7 @@ bool get_inode_block(Inode *i, uint32_t n, uint32_t *res, bool alloc) {
     if (ensure_block(&i->location[8], alloc))
       return true;
 
-    IndexBlock *ib =
-        (IndexBlock *)(rd.ptr + i->location[8] * RAMDISK_BLOCK_SIZE);
+    IndexBlock *ib = block_address(i->location[8]);
 
     uint32_t single_indirect_offset = n - 8;
     slot = &ib->blocks[single_indirect_offset];
@@ -423,18 +422,14 @@ bool get_inode_block(Inode *i, uint32_t n, uint32_t *res, bool alloc) {
     if (ensure_block(&i->location[9], alloc))
       return true;
 
-    IndexBlock *ob =
-        (IndexBlock *)(rd.ptr + i->location[9] * RAMDISK_BLOCK_SIZE);
+    IndexBlock *ob = block_address(i->location[9]);
 
     uint32_t single_indirect_offset = (n - 72) / 64;
 
     if (ensure_block(&ob->blocks[single_indirect_offset], alloc))
       return true;
 
-    IndexBlock *ib =
-        (IndexBlock *)(rd.ptr +
-                       ob->blocks[single_indirect_offset] * RAMDISK_BLOCK_SIZE);
-
+    IndexBlock *ib = block_address(ob->blocks[single_indirect_offset]);
     uint32_t double_indirect_offset = (n - 72) % 64;
 
     if (ensure_block(&ib->blocks[double_indirect_offset], alloc))
