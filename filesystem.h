@@ -44,4 +44,10 @@ bool resolve_fd(FdTable *fds, OpenFileTable *files, FileDescriptor fd,
                 File **file);
 
 bool filesystem_init(OpenFileTable *t);
+
+int rd_creat(char *p);
+int rd_mkdir(char *p);
+int rd_open(char *p);
+int rd_close(int fd);
+
 #endif

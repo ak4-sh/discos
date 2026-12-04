@@ -2,6 +2,7 @@
 #include "kernel_allocator.h"
 #include "utils.h"
 #include "vmm.h"
+#include <limits.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -792,4 +793,110 @@ bool resolve_fd(FdTable *fds, OpenFileTable *files, FileDescriptor fd,
 
   *file = f;
   return false;
+}
+
+int rd_open(char *p) {
+  uint32_t n;
+  if (path_lookup(p, &n))
+    return -1;
+
+  Inode *i = &rd.inodes[n];
+  uint32_t out;
+
+  if (alloc_open_file(oft, i, &out))
+    return -1;
+
+  if (out <= INT_MAX)
+    return (int)out;
+
+  release_open_file(oft, out);
+  return -1;
+}
+
+bool get_inode_from_fd(FdTable *fdt, FileDescriptor fd, Inode *out) {
+  if (out == NULL || fdt == NULL || fd >= fdt->max_count)
+    return true;
+
+  uint32_t idx = fdt->fds[fd];
+
+  if (idx >= oft->max_count)
+    return true;
+
+  Inode *i = oft->files[idx].i;
+  if (i == NULL)
+    return true;
+
+  out = i;
+  return false;
+}
+
+int rd_close(int open_file_idx) {
+  if (open_file_idx < 0)
+    return -1;
+
+  uint32_t idx = (uint32_t)open_file_idx;
+  if (release_open_file(oft, idx))
+    return -1;
+
+  return 0;
+}
+
+int rd_read(int open_file_idx, char *addr, int n) {
+  if (open_file_idx < 0 || n < 0)
+    return -1;
+
+  if (n == 0)
+    return 0;
+
+  if (addr == NULL)
+    return -1;
+
+  uint32_t to_be_read = (uint32_t)n;
+  uint32_t idx = (uint32_t)open_file_idx;
+
+  if (idx >= oft->max_count)
+    return -1;
+
+  File *f = &oft->files[idx];
+  Inode *i = f->i;
+
+  if (i == NULL || i->type[0] == 0 ||
+      memcmp(i->type, INODE_REG, sizeof(INODE_REG)) != 0)
+    return -1;
+
+  if (f->c >= i->size)
+    return 0;
+
+  uint32_t rem_bytes = i->size - f->c;
+
+  if (rem_bytes > to_be_read)
+    rem_bytes = to_be_read;
+
+  uint32_t copied = 0;
+
+  while (rem_bytes > 0) {
+    uint32_t file_block = f->c / RAMDISK_BLOCK_SIZE;
+    uint32_t offset = f->c % RAMDISK_BLOCK_SIZE;
+    uint32_t block_idx;
+    if (get_inode_block(i, file_block, &block_idx, false)) {
+      if (copied > 0)
+        return (int)copied;
+      else
+        return -1;
+    }
+
+    uint8_t *data = block_address(block_idx);
+
+    uint32_t chunk = RAMDISK_BLOCK_SIZE - offset;
+    if (chunk > rem_bytes)
+      chunk = rem_bytes;
+
+    memcpy(addr + copied, data + offset, chunk);
+
+    f->c += chunk;
+    copied += chunk;
+    rem_bytes -= chunk;
+  }
+
+  return (int)copied;
 }
