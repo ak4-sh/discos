@@ -29,6 +29,11 @@ typedef struct OpenFileTable {
   size_t max_count;
 } OpenFileTable;
 
+typedef struct AccessMode {
+  bool read;
+  bool write;
+} AccessMode;
+
 bool get_inode_block(Inode *i, uint32_t n, uint32_t *res, bool alloc);
 
 bool fd_table_init(FdTable **t, size_t capacity);

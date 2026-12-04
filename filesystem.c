@@ -44,8 +44,9 @@ typedef struct Inode {
   char type[4];
   uint32_t size;
   uint32_t location[10];
-  uint8_t access_permissions;
-  uint8_t reserved[INODE_SIZE - 49];
+  bool read;
+  bool write;
+  uint8_t reserved[INODE_SIZE - 50];
 } Inode;
 
 typedef struct IndexBlock {
@@ -322,6 +323,9 @@ bool alloc_inode(bool is_reg, uint32_t *res) {
         set_inode_as_reg(inode);
       else
         set_inode_as_dir(inode);
+
+      inode->read = true;
+      inode->write = true;
 
       rd.sb->free_inodes--;
       *res = i;
@@ -1017,5 +1021,55 @@ int rd_unlink(char *p) {
   if (free_inode(n))
     return -1;
 
+  return 0;
+}
+
+int rd_readdir(int open_file_idx, char *addr) {
+  if (open_file_idx < 0 || addr == NULL)
+    return -1;
+
+  uint32_t idx = (uint32_t)open_file_idx;
+
+  if (idx >= oft->max_count)
+    return -1;
+
+  File *f = &oft->files[idx];
+
+  if (f->i == NULL)
+    return -1;
+
+  Inode *i = f->i;
+  bool is_dir = memcmp(i->type, INODE_DIR, sizeof(INODE_DIR)) == 0;
+  if (!is_dir)
+    return -1;
+
+  while (f->c < i->size) {
+    uint32_t entry_idx = f->c / sizeof(DirectoryEntry);
+    DirectoryEntry *e;
+
+    if (get_dir_entry(i, entry_idx, false, &e))
+      return -1;
+
+    f->c += sizeof(DirectoryEntry);
+
+    if (e->name[0] == '\0')
+      continue;
+
+    memcpy(addr, e->name, 14);
+    memcpy(addr + 14, &e->inode_idx, 2);
+    return 1;
+  }
+
+  return 0;
+}
+
+int rd_chmod(char *p, AccessMode m) {
+  uint32_t res;
+  if (path_lookup(p, &res))
+    return -1;
+
+  Inode *i = &rd.inodes[res];
+  i->read = m.read;
+  i->write = m.write;
   return 0;
 }
