@@ -900,3 +900,53 @@ int rd_read(int open_file_idx, char *addr, int n) {
 
   return (int)copied;
 }
+
+int rd_write(int open_file_idx, char *addr, int n) {
+  if (addr == NULL || n < 0)
+    return -1;
+
+  if (n == 0)
+    return 0;
+
+  uint32_t to_be_written = (uint32_t)n;
+
+  if (oft->max_count <= (uint32_t)open_file_idx || open_file_idx < 0)
+    return -1;
+
+  File *f = &oft->files[open_file_idx];
+  Inode *i = f->i;
+
+  if (i == NULL || i->type[0] == 0 ||
+      (memcmp(i->type, INODE_REG, sizeof(INODE_REG)) != 0))
+    return -1;
+
+  uint32_t rem_bytes = to_be_written;
+
+  while (rem_bytes > 0) {
+    uint32_t file_block = f->c / RAMDISK_BLOCK_SIZE;
+    uint32_t offset = f->c % RAMDISK_BLOCK_SIZE;
+    uint32_t block_idx;
+
+    if (get_inode_block(i, file_block, &block_idx, true)) {
+      if (rem_bytes < to_be_written)
+        return (int)(to_be_written - rem_bytes);
+      return -1;
+    }
+    uint8_t *data = block_address(block_idx);
+    uint32_t chunk = RAMDISK_BLOCK_SIZE - offset;
+
+    if (chunk > rem_bytes)
+      chunk = rem_bytes;
+
+    uint32_t written = to_be_written - rem_bytes;
+    memcpy(data + offset, addr + written, chunk);
+
+    f->c += chunk;
+    rem_bytes -= chunk;
+
+    if (f->c > i->size)
+      i->size = f->c;
+  }
+
+  return (int)to_be_written;
+}
