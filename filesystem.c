@@ -1,3 +1,4 @@
+#include "filesystem.h"
 #include "kernel_allocator.h"
 #include "utils.h"
 #include "vmm.h"
@@ -22,18 +23,18 @@
 #define NUM_INODES (INODE_ARR_SIZE * INODES_PER_BLOCK)
 
 #define MAX_PATHNAME_LEN 300
-typedef struct {
+typedef struct Block {
   uint8_t data[RAMDISK_BLOCK_SIZE];
 } Block;
 
-typedef struct {
+typedef struct SuperBlock {
   uint32_t free_blocks;
   uint32_t free_inodes;
   uint32_t first_free_block;
   uint8_t reserved[RAMDISK_BLOCK_SIZE - (3 * sizeof(uint32_t))];
 } __attribute__((packed)) SuperBlock;
 
-typedef struct {
+typedef struct Inode {
   char type[4];
   uint32_t size;
   uint32_t location[10];
@@ -41,11 +42,11 @@ typedef struct {
   uint8_t reserved[INODE_SIZE - 49];
 } Inode;
 
-typedef struct {
+typedef struct IndexBlock {
   uint32_t blocks[RAMDISK_BLOCK_SIZE / sizeof(uint32_t)];
 } IndexBlock;
 
-typedef struct {
+typedef struct RamDisk {
   uint8_t *ptr;
   SuperBlock *sb;
   Inode *inodes;
@@ -53,7 +54,7 @@ typedef struct {
 
 typedef char FileName[14];
 
-typedef struct {
+typedef struct DirectoryEntry {
   FileName name;
   uint16_t inode_idx;
 } DirectoryEntry;
@@ -61,6 +62,15 @@ typedef struct {
 typedef struct {
   DirectoryEntry entries[16];
 } DirBlock;
+
+typedef struct Fd {
+  uint32_t c;
+  Inode *i;
+} Fd;
+
+typedef struct FdTable {
+  Fd *fds;
+} FdTable;
 
 static RamDisk rd;
 static char INODE_REG[] = "reg";
@@ -100,6 +110,18 @@ static void set_inode_as_reg(Inode *inode) {
 
 static uint8_t *get_bitmap(void) {
   return rd.ptr + BITMAP_STARTING_IDX * RAMDISK_BLOCK_SIZE;
+}
+
+static bool get_dir_entry(Inode *dir, uint32_t idx, bool allocate,
+                          DirectoryEntry **res) {
+  uint32_t block_idx;
+
+  if (get_inode_block(dir, idx / 16, &block_idx, allocate))
+    return true;
+
+  DirBlock *block = (DirBlock *)(rd.ptr + block_idx * RAMDISK_BLOCK_SIZE);
+  *res = &block->entries[idx % 16];
+  return false;
 }
 
 static void mark_occupied(uint32_t idx) {
@@ -432,15 +454,9 @@ bool get_inode_block(Inode *i, uint32_t n, uint32_t *res, bool alloc) {
 bool search_dir(Inode *d, const FileName *n, uint32_t *res) {
   uint32_t num_entries = d->size / sizeof(DirectoryEntry);
   for (uint32_t i = 0; i < num_entries; i++) {
-    uint32_t dir_block = i / 16;
-    uint32_t offset = i % 16;
-    uint32_t block_idx;
-    if (get_inode_block(d, dir_block, &block_idx, false))
+    DirectoryEntry *e = NULL;
+    if (get_dir_entry(d, i, false, &e))
       return true;
-
-    DirBlock *db = (DirBlock *)(rd.ptr + block_idx * RAMDISK_BLOCK_SIZE);
-    DirectoryEntry *e = &db->entries[offset];
-
     if (e->name[0] == '\0')
       continue;
 
@@ -456,15 +472,11 @@ bool dir_remove(Inode *d, const FileName *n) {
   uint32_t num_entries = d->size / sizeof(DirectoryEntry);
   for (uint32_t i = 0; i < num_entries; i++) {
 
-    uint32_t dir_block = i / 16;
-    uint32_t offset = i % 16;
-    uint32_t block_idx;
-    bool is_last_slot = i == num_entries - 1;
-    if (get_inode_block(d, dir_block, &block_idx, false))
+    DirectoryEntry *e = NULL;
+    if (get_dir_entry(d, i, false, &e))
       return true;
 
-    DirBlock *db = (DirBlock *)(rd.ptr + block_idx * RAMDISK_BLOCK_SIZE);
-    DirectoryEntry *e = &db->entries[offset];
+    bool is_last_slot = i == num_entries - 1;
 
     if (e->name[0] == '\0')
       continue;
@@ -482,15 +494,10 @@ bool dir_remove(Inode *d, const FileName *n) {
 
 bool dir_add(Inode *d, const DirectoryEntry e) {
   uint32_t num_entries = d->size / sizeof(DirectoryEntry);
-  uint32_t block_idx;
   for (uint32_t i = 0; i < num_entries; i++) {
-    uint32_t dir_block = i / 16;
-    uint32_t offset = i % 16;
-    if (get_inode_block(d, dir_block, &block_idx, false))
+    DirectoryEntry *slot;
+    if (get_dir_entry(d, i, false, &slot))
       return true;
-
-    DirBlock *db = (DirBlock *)(rd.ptr + block_idx * RAMDISK_BLOCK_SIZE);
-    DirectoryEntry *slot = &db->entries[offset];
 
     if (slot->name[0] == '\0') {
       *slot = e;
@@ -498,28 +505,23 @@ bool dir_add(Inode *d, const DirectoryEntry e) {
     }
   }
 
-  if (get_inode_block(d, num_entries / 16, &block_idx, true))
+  DirectoryEntry *slot;
+  if (get_dir_entry(d, num_entries, true, &slot))
     return true;
 
-  DirBlock *db = (DirBlock *)(rd.ptr + block_idx * RAMDISK_BLOCK_SIZE);
-  db->entries[num_entries % 16] = e;
+  *slot = e;
   d->size += sizeof(DirectoryEntry);
   return false;
 }
 
 bool is_dir_empty(Inode *d) {
   uint32_t num_entries = d->size / sizeof(DirectoryEntry);
-  uint32_t block_idx;
 
   for (uint32_t i = 0; i < num_entries; i++) {
-    uint32_t dir_block = i / 16;
-    uint32_t offset = i % 16;
-
-    if (get_inode_block(d, dir_block, &block_idx, false))
+    DirectoryEntry *slot;
+    if (get_dir_entry(d, i, false, &slot))
       return false;
 
-    DirBlock *db = (DirBlock *)(rd.ptr + block_idx * RAMDISK_BLOCK_SIZE);
-    DirectoryEntry *slot = &db->entries[offset];
     if (slot->name[0] != '\0')
       return false;
   }
