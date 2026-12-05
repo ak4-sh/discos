@@ -14,6 +14,7 @@
 # for our kernel
 stack_bottom:
 .skip 32768
+.global stack_top
 stack_top:
 
 .section .text, "ax"

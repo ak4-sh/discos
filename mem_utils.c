@@ -18,6 +18,8 @@ static unsigned usable_count;
 static uint64_t total, ram_last;
 static unsigned scale;
 
+static Tss tss;
+
 // linker bookmarks for the starting and ending
 // addresses of the kernel_start and kernel_end bookmarks
 // in the ELF files
@@ -155,7 +157,7 @@ const MemoryRange *memory_region_at(unsigned index) {
  * - kernel code segment, selector 0x08
  * - kernel data and stack: selector 0x10
  * */
-void init_gdt(GdtEntry entries[3]) {
+void init_gdt(GdtEntry entries[6], uint32_t stack_top) {
   GdtEntry first_entry = {0};
   entries[0] = first_entry;
 
@@ -181,4 +183,41 @@ void init_gdt(GdtEntry entries[3]) {
 
   entries[1] = kernel_code;
   entries[2] = kernel_data_and_stack;
+
+  entries[3] = (GdtEntry){
+      .limit_low = 0xFFFF,
+      .base_low = 0,
+      .base_middle = 0,
+      .access = 0xFA,
+      .limit_high_and_flags = 0xCF,
+      .base_high = 0,
+  };
+
+  entries[4] = (GdtEntry){
+      .limit_low = 0xFFFF,
+      .base_low = 0,
+      .base_middle = 0,
+      .access = 0xF2,
+      .limit_high_and_flags = 0xCF,
+      .base_high = 0,
+  };
+
+  tss = (Tss){0};
+  tss.ss0 = 0x10;
+  tss.esp0 = stack_top;
+  tss.iomap_base = sizeof(Tss);
+
+  uint32_t base = (uint32_t)(uintptr_t)&tss;
+  uint32_t limit = sizeof(tss) - 1;
+
+  entries[5] = (GdtEntry){
+      .limit_low = (uint16_t)limit,
+      .base_low = (uint16_t)base,
+      .base_middle = (uint8_t)(base >> 16),
+      .access = 0x89,
+      .limit_high_and_flags = (uint8_t)((limit >> 16) & 0x0F),
+      .base_high = (uint8_t)(base >> 24),
+  };
 }
+
+void tss_set_kernel_stack(uint32_t stack_top) { tss.esp0 = stack_top; }

@@ -10,7 +10,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-static GdtEntry gdt_table[3];
+extern char stack_top[];
+
+static GdtEntry gdt_table[6];
 
 static void show_mem_page(unsigned first) {
   clear_screen();
@@ -61,13 +63,16 @@ void init(uint32_t magic, uint32_t boot_info_address) {
 }
 
 void setup_gdt() {
-  init_gdt(gdt_table);
+  init_gdt(gdt_table, (uint32_t)(uintptr_t)stack_top);
 
   const Gdtr gdtr = {
       .limit = sizeof(gdt_table) - 1,
       .base = (uint32_t)(uintptr_t)gdt_table,
   };
   _setup_gdt(&gdtr);
+
+  uint16_t selector = 0x28;
+  __asm__ volatile("ltr %0" : : "r"(selector) : "memory");
 }
 
 void start_interrupts() {
