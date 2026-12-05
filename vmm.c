@@ -14,12 +14,22 @@ const uintptr_t scratch_virt_addr = 0x007FF000u;
 #define VMM_NIL UINT32_MAX
 
 static VmmNode node_pool[MAX_NODES];
-static uint32_t free_head = VMM_NIL;
+static uint32_t kernel_free_head = VMM_NIL;
+static uint32_t user_free_head = VMM_NIL;
 static uint32_t spare_head = VMM_NIL;
 
 static AddressSpace boot_space;
 
 #define PAGE_PRESENT (1u << 0)
+
+static inline void mem_zero(void *dst, uint32_t bytes) {
+  uint32_t n_dwords = bytes >> 2;
+  __asm__ volatile("rep stosl"
+                   : "+D"(dst),
+                     "+c"(n_dwords) // EDI = dst, ECX = dword count
+                   : "a"(0)         // EAX = value to store
+                   : "memory");
+}
 
 static uint32_t acquire_node(void) {
   uint32_t node_idx = spare_head;
@@ -42,13 +52,23 @@ static void virt_range_init(void) {
   }
   spare_head = 0;
 
-  uint32_t acquired_idx = acquire_node();
-  node_pool[acquired_idx] = (VmmNode){
+  // Kernel range: 8 MiB to 1 GiB.
+  kernel_free_head = acquire_node();
+  node_pool[kernel_free_head] = (VmmNode){
       .start = EIGHT_MEGS >> 12,
       .length = (USER_BASE - EIGHT_MEGS) >> 12,
       .next = VMM_NIL,
   };
-  free_head = acquired_idx;
+
+  // User range: 1 GiB to 4 GiB.
+  const uint64_t user_limit = 0x100000000ULL;
+
+  user_free_head = acquire_node();
+  node_pool[user_free_head] = (VmmNode){
+      .start = USER_BASE >> 12,
+      .length = (user_limit - USER_BASE) >> 12,
+      .next = VMM_NIL,
+  };
 }
 
 void vmm_init(void) {
@@ -69,11 +89,17 @@ static inline bool is_not_nil(uint32_t idx) { return idx != VMM_NIL; }
  *
  * @return True if an error occurs, False otherwise
  */
-static bool virt_range_alloc(uint32_t n, uint32_t *res) {
+// static bool virt_range_alloc(uint32_t *head,
+//                              uint32_t n, uint32_t *res);
+
+// static bool virt_range_free(uint32_t *head,
+//                             uint32_t starting_page, uint32_t n);
+static bool virt_range_alloc(uint32_t *head, uint32_t n, uint32_t *res) {
   if (n == 0)
     return true;
 
-  uint32_t previous = VMM_NIL, current = free_head;
+  uint32_t previous = VMM_NIL;
+  uint32_t current = *head;
 
   while (is_not_nil(current) && node_pool[current].length < n) {
     previous = current;
@@ -90,7 +116,7 @@ static bool virt_range_alloc(uint32_t n, uint32_t *res) {
 
   if (node_pool[current].length == 0) {
     if (previous == VMM_NIL)
-      free_head = node_pool[current].next; // it was the first node
+      *head = node_pool[current].next; // it was the first node
     else
       node_pool[previous].next = node_pool[current].next;
     return_node(current);
@@ -108,11 +134,13 @@ static bool virt_range_alloc(uint32_t n, uint32_t *res) {
  * @return True if an error occurs, False otherwise
  *
  * */
-static bool virt_range_free(uint32_t starting_page, uint32_t n) {
+static bool virt_range_free(uint32_t *head, uint32_t starting_page,
+                            uint32_t n) {
   if (n == 0)
     return true;
 
-  uint32_t previous = VMM_NIL, current = free_head;
+  uint32_t previous = VMM_NIL;
+  uint32_t current = *head;
 
   while (is_not_nil(current) && node_pool[current].start < starting_page) {
     previous = current;
@@ -169,7 +197,7 @@ static bool virt_range_free(uint32_t starting_page, uint32_t n) {
       if (is_not_nil(previous))
         node_pool[previous].next = node;
       else
-        free_head = node;
+        *head = node;
 
     } else
       return true;
@@ -313,7 +341,14 @@ bool vmm_alloc(uint32_t n, uint32_t flags, uint32_t *virt_addr) {
   uint32_t page;
   uint32_t mapped_pages = 0;
 
-  if (virt_range_alloc(n, &page)) {
+  uint32_t *head;
+
+  if (flags & PAGE_USER)
+    head = &user_free_head;
+  else
+    head = &kernel_free_head;
+
+  if (virt_range_alloc(head, n, &page)) {
     irq_restore(f);
     return true;
   }
@@ -334,6 +369,7 @@ bool vmm_alloc(uint32_t n, uint32_t flags, uint32_t *virt_addr) {
   }
 
   *virt_addr = page << 12;
+  mem_zero((void *)(uintptr_t)*virt_addr, n << 12);
   irq_restore(f);
   return false;
 
@@ -344,25 +380,36 @@ rollback:
                         &physical_addr))
       free_frame(physical_addr);
   }
-  virt_range_free(page, n);
+  virt_range_free(head, page, n);
   irq_restore(f);
   return true;
 }
 
 bool vmm_free(uint32_t virt_addr, uint32_t n) {
-  if (virt_addr & 0xFFFu)
+  if ((virt_addr & 0xFFFu) || n == 0)
     return true; // address not aligned to page
 
   uint32_t page = virt_addr >> 12;
+  uint32_t *head;
+  uint32_t limit_page;
 
-  if (page < (EIGHT_MEGS >> 12) || n > (USER_BASE >> 12) - page) {
-    // outside kernel range
-    return true;
+  if (virt_addr < USER_BASE) {
+    if (virt_addr < EIGHT_MEGS)
+      return true;
+
+    head = &kernel_free_head;
+    limit_page = USER_BASE >> 12;
+  } else {
+    head = &user_free_head;
+    limit_page = 1u << 20; // 4 GiB / 4096
   }
+
+  if (n > limit_page - page)
+    return true;
 
   uint32_t f = irq_save();
 
-  if (virt_range_free(page, n)) {
+  if (virt_range_free(head, page, n)) {
     irq_restore(f);
     return true;
   }
