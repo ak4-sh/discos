@@ -235,10 +235,7 @@ int thread_create(ThreadFunction func, ThreadArgs_t *args) {
   Thread *thread_addr = &threads[idx];
 
   if (heap_insert(ready_heap, &ready_count, MAX_THREADS, thread_addr) == 0) {
-    if (vmm_free(thread.stack_base, 1)) {
-      fatal("failed to rellease unqueued thread stack");
-    }
-    threads[idx].status = FREE;
+    destroy_thread(thread_addr);
     return -1;
   }
   return thread.thread_id;

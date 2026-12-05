@@ -1,5 +1,6 @@
 #ifndef THREADING_H
 #define THREADING_H
+#include "filesystem.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -74,6 +75,7 @@ typedef struct {
   RrPriority rr_priority;
   bool is_background_task;
   uint32_t stack_base;
+  FdTable *fdt;
 } Thread;
 
 /* Returns 1 on success or 0 if the heap is full. */
@@ -89,4 +91,5 @@ bool init_thread(Thread *out, ThreadFunction func, ThreadArgs_t *args);
 
 void reset_thread_context(Thread *thread);
 int thread_precedes(const Thread *left, const Thread *right);
+void destroy_thread(Thread *t);
 #endif

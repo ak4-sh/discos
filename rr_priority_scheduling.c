@@ -194,10 +194,7 @@ int thread_create(ThreadFunction func, ThreadArgs_t *args) {
 
   err = push(rb, &thread_addr);
   if (err) {
-    if (vmm_free(thread.stack_base, 1)) {
-      fatal("failed to release thread stack");
-    }
-    threads[idx].status = FREE;
+    destroy_thread(thread_addr);
     return -1;
   }
 

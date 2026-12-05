@@ -1062,7 +1062,7 @@ int rd_readdir(int open_file_idx, char *addr) {
 
   return 0;
 }
-
+// GDT entry 5.
 int rd_chmod(char *p, AccessMode m) {
   uint32_t res;
   if (path_lookup(p, &res))
@@ -1072,4 +1072,23 @@ int rd_chmod(char *p, AccessMode m) {
   i->read = m.read;
   i->write = m.write;
   return 0;
+}
+
+bool close_all_fds(FdTable *fdt) {
+  if (fdt == NULL)
+    return true;
+
+  for (size_t i = 0; i < fdt->max_count; i++) {
+    if (fdt->fds[i] == FD_RESERVED || fdt->fds[i] == FD_UNUSED)
+      continue;
+
+    FileDescriptor fd = fdt->fds[i];
+
+    if (release_open_file(oft, fd))
+      return true;
+
+    fdt->fds[i] = FD_UNUSED;
+  }
+
+  return false;
 }

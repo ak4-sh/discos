@@ -53,6 +53,13 @@ bool filesystem_init(OpenFileTable *t);
 int rd_creat(char *p);
 int rd_mkdir(char *p);
 int rd_open(char *p);
-int rd_close(int fd);
+int rd_close(int open_file_idx);
+int rd_read(int open_file_idx, char *addr, int n);
+int rd_write(int open_file_idx, char *addr, int n);
+int rd_lseek(int open_file_idx, int offset);
+int rd_unlink(char *p);
+int rd_readdir(int open_file_idx, char *addr);
+int rd_chmod(char *p, AccessMode m);
+bool close_all_fds(FdTable *fdt);
 
 #endif

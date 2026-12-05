@@ -140,12 +140,8 @@ uint64_t timer_ticks(void) {
 /* Save context before policy updates; reclaim only after switching away. */
 static uintptr_t dispatch(uintptr_t saved_esp, bool timer_interrupt) {
   if (pending_reap != NULL) {
-    bool err = vmm_free(pending_reap->stack_base, 1);
-    if (!err) {
-      pending_reap->status = FREE;
-      pending_reap = NULL;
-    } else
-      fatal("failed to reap pending thread");
+    destroy_thread(pending_reap);
+    pending_reap = NULL;
   }
   Thread *previous = get_curr_running_thread();
   if (previous != NULL)

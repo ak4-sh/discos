@@ -1,4 +1,6 @@
 #include "threading.h"
+#include "filesystem.h"
+#include "kernel_allocator.h"
 #include "scheduling.h"
 #include "utils.h"
 #include "vmm.h"
@@ -159,8 +161,28 @@ bool init_thread(Thread *out, ThreadFunction func, ThreadArgs_t *args) {
       .stack_base = base,
   };
 
+  if (fd_table_init(&thread.fdt, 16)) {
+    if (vmm_free(base, 1))
+      fatal("Failed to free thread page");
+
+    return true;
+  }
+
   thread.original_stack_top = (StackPointer)top;
 
   *out = thread;
   return false;
+}
+
+void destroy_thread(Thread *t) {
+  if (close_all_fds(t->fdt))
+    fatal("failed to close thread's open file descriptors");
+
+  kfree(t->fdt->fds);
+  kfree(t->fdt);
+
+  if (vmm_free(t->stack_base, 1))
+    fatal("failed to free thread stack");
+
+  *t = (Thread){.status = FREE};
 }
