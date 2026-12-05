@@ -46,7 +46,7 @@ bool alloc_fd(FdTable *table, uint32_t file_idx, FileDescriptor *fd);
 bool remove_fd(FdTable *table, FileDescriptor fd);
 
 bool resolve_fd(FdTable *fds, OpenFileTable *files, FileDescriptor fd,
-                File **file);
+                uint32_t *res);
 
 bool filesystem_init(OpenFileTable *t);
 

@@ -783,8 +783,8 @@ bool remove_fd(FdTable *t, FileDescriptor fd) {
 }
 
 bool resolve_fd(FdTable *fds, OpenFileTable *files, FileDescriptor fd,
-                File **file) {
-  if (fds == NULL || files == NULL || fd >= fds->max_count || file == NULL)
+                uint32_t *res) {
+  if (fds == NULL || files == NULL || fd >= fds->max_count || res == NULL)
     return true;
 
   uint32_t file_idx = fds->fds[fd];
@@ -797,7 +797,7 @@ bool resolve_fd(FdTable *fds, OpenFileTable *files, FileDescriptor fd,
   if (f->i == NULL)
     return true;
 
-  *file = f;
+  *res = file_idx;
   return false;
 }
 
