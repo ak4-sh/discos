@@ -11,6 +11,9 @@ uint64_t last_timestamp = 0;
 
 extern uintptr_t fake_initial_context(void *stack_top, void (*entry)(void));
 static _Noreturn void thread_entry(void);
+extern uintptr_t fake_initial_userspace_context(void *kernel_stack_top,
+                                                void (*user_entry)(void),
+                                                void *user_stack_pointer);
 
 /*
  * Check if left thread

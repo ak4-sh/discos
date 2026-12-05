@@ -346,6 +346,39 @@ fake_initial_context:
     movl $0, 64(%eax)       # Fake return slot
     ret                     # Return the frame address in EAX.
 
+
+.global fake_initial_userspace_context
+.type fake_initial_userspace_context, @function
+
+fake_initial_userspace_context:
+    movl 4(%esp), %eax      # High end of the new thread's stack.
+    andl $-16, %eax         # keep 16 byte alignment
+    subl $72, %eax          # 18 words, including user ESP and SS
+
+    movl $0x10,  0(%eax)    # SS
+    movl $0x23,  4(%eax)    # GS
+    movl $0x23,  8(%eax)    # FS
+    movl $0x23, 12(%eax)    # ES
+    movl $0x23, 16(%eax)    # DS
+
+    movl $0,  20(%eax)       # EDI
+    movl $0,  24(%eax)       # ESI
+    movl $0,  28(%eax)       # EBP
+    movl $0, 32(%eax)       # ESP slot skipped by popal
+    movl $0, 36(%eax)       # EBX
+    movl $0, 40(%eax)       # EDX
+    movl $0, 44(%eax)       # ECX
+    movl $0, 48(%eax)       # EAX
+
+    movl 8(%esp), %edx
+    movl %edx, 52(%eax)     # EIP = thread entry routine
+    movl $0x1B, 56(%eax)    # CS
+    movl $0x202, 60(%eax)   # EFLAGS, with interrupts enabled
+    movl 12(%esp), %edx     # Third argument: user stack pointer
+    movl %edx, 64(%eax)     # User ESP
+    movl $0x23, 68(%eax)    # User SS
+    ret                     # Return the frame address in EAX.
+
 .section .rodata.isr_stub_table, "a"
 .balign 4
 .global isr_stub_table

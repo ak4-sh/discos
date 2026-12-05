@@ -76,6 +76,9 @@ typedef struct {
   bool is_background_task;
   uint32_t stack_base;
   FdTable *fdt;
+  bool is_user;
+  uint32_t user_stack_base;
+  uint32_t user_stack_pages;
 } Thread;
 
 /* Returns 1 on success or 0 if the heap is full. */
