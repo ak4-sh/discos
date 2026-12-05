@@ -819,7 +819,7 @@ int rd_open(char *p) {
   return -1;
 }
 
-bool get_inode_from_fd(FdTable *fdt, FileDescriptor fd, Inode *out) {
+bool get_inode_from_fd(FdTable *fdt, FileDescriptor fd, Inode **out) {
   if (out == NULL || fdt == NULL || fd >= fdt->max_count)
     return true;
 
@@ -832,7 +832,7 @@ bool get_inode_from_fd(FdTable *fdt, FileDescriptor fd, Inode *out) {
   if (i == NULL)
     return true;
 
-  out = i;
+  *out = i;
   return false;
 }
 
