@@ -11,6 +11,7 @@ uint64_t last_timestamp = 0;
 
 extern uintptr_t fake_initial_context(void *stack_top, void (*entry)(void));
 static _Noreturn void thread_entry(void);
+static _Noreturn void user_entry(void);
 extern uintptr_t fake_initial_userspace_context(void *kernel_stack_top,
                                                 void (*user_entry)(void),
                                                 void *user_stack_pointer);
@@ -143,6 +144,55 @@ void reset_thread_context(Thread *thread) {
       (void *)(uintptr_t)thread->original_stack_top, thread_entry);
 }
 
+bool init_user_thread(Thread *out, ThreadFunction func, ThreadArgs_t *args) {
+  uint64_t timestamp = 0;
+  timestamp = _check_tst();
+  ThreadID tid = generate_thread_id(timestamp);
+  uint32_t kernel_base;
+  uint32_t user_base;
+  if (vmm_alloc(1, PAGE_WRITABLE, &kernel_base))
+    return true;
+  if (vmm_alloc(1, PAGE_WRITABLE | PAGE_USER, &user_base)) {
+    if (vmm_free(kernel_base, 1))
+      fatal("failed to free user thread kernel page");
+
+    return true;
+  }
+
+  uintptr_t kernel_top = (uintptr_t)kernel_base + (1u << PAGE_SIZE);
+  uintptr_t user_top = (uintptr_t)user_base + (1u << PAGE_SIZE);
+
+  ThreadArgs_t *t_args = args;
+  uintptr_t saved_context = fake_initial_userspace_context(
+      (void *)kernel_top, user_entry, (void *)user_top);
+
+  Thread thread = {
+      .thread_id = tid,
+      .status = READY,
+      .stack_base = kernel_base,
+      .original_stack_top = kernel_top,
+      .is_user = true,
+      .user_stack_base = user_base,
+      .user_stack_pages = 1,
+      .stack_pointer = saved_context,
+      .args = args,
+      .function = func,
+  };
+
+  if (fd_table_init(&thread.fdt, 16)) {
+    if (vmm_free(kernel_base, 1))
+      fatal("Failed to free thread page");
+
+    if (vmm_free(user_base, 1))
+      fatal("Failed to free thread page");
+
+    return true;
+  }
+
+  *out = thread;
+  return false;
+}
+
 // Constructor for creating a new
 // instance of a thread struct
 bool init_thread(Thread *out, ThreadFunction func, ThreadArgs_t *args) {
@@ -186,6 +236,9 @@ void destroy_thread(Thread *t) {
 
   if (vmm_free(t->stack_base, 1))
     fatal("failed to free thread stack");
+
+  if (t->is_user && vmm_free(t->user_stack_base, t->user_stack_pages))
+    fatal("failed to free user stack");
 
   *t = (Thread){.status = FREE};
 }
