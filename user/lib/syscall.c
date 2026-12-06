@@ -1,0 +1,28 @@
+#include "syscall.h"
+#include <stddef.h>
+#include <stdint.h>
+
+#define SYS_CONSOLE_WRITE 0
+#define SYS_CONSOLE_READ 1
+#define SYS_CONSOLE_ERR 2
+#define SYS_KEYBR_GETCH 3
+
+static inline int syscall3(uint32_t number, uint32_t arg1, uint32_t arg2,
+                           uint32_t arg3) {
+  int result;
+
+  __asm__ volatile("int $0x31"
+                   : "=a"(result)
+                   : "a"(number), "b"(arg1), "c"(arg2), "d"(arg3)
+                   : "memory", "cc");
+
+  return result;
+}
+
+int console_write(const char *b, uint32_t l) {
+  return syscall3(SYS_CONSOLE_WRITE, (uint32_t)(uintptr_t)b, l, 0);
+}
+
+int console_putchar(char c) { return console_write(&c, 1); }
+
+int keyboard_getchar(void) { return syscall3(SYS_KEYBR_GETCH, 0, 0, 0); }

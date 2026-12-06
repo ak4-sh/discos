@@ -7,6 +7,11 @@
 #include "sched/threading.h"
 #include <stddef.h>
 
+#define SYS_CONSOLE_WRITE 0
+#define SYS_CONSOLE_READ 1
+#define SYS_CONSOLE_ERR 2
+#define SYS_KEYBR_GETCH 3
+
 typedef struct InterruptFrame {
   uint32_t ss, gs, fs, es, ds;
   uint32_t edi, esi, ebp, esp_unused;
@@ -211,10 +216,36 @@ static uintptr_t dispatch(uintptr_t saved_esp, bool timer_interrupt,
  * */
 uintptr_t syscall_handler(InterruptFrame *f) {
   uint32_t syscall_num = f->eax;
-  uint32_t arg1 = f->ebx;
-  uint32_t arg2 = f->ecx;
-  uint32_t arg3 = f->edx;
+  switch (syscall_num) {
+  case SYS_CONSOLE_WRITE: {
+    char *buf = (char *)(uintptr_t)f->ebx;
+    size_t l = (size_t)f->ecx;
+    for (size_t i = 0; i < l; ++i)
+      put_character((uint8_t)buf[i], 7);
 
+    screen_copy();
+    f->eax = l;
+  } break;
+
+  case SYS_CONSOLE_ERR: {
+    char *buf = (char *)(uintptr_t)f->ebx;
+    size_t l = (size_t)f->ecx;
+    for (size_t i = 0; i < l; ++i)
+      put_character((uint8_t)buf[i], 11);
+
+    screen_copy();
+    f->eax = l;
+  } break;
+
+  case SYS_KEYBR_GETCH: {
+    f->eax = (unsigned char)keyboard_read_char();
+    break;
+  }
+
+  default:
+    f->eax = (uint32_t)-1; // 0xFFFFFFFF:
+    break;
+  }
   return (uintptr_t)f;
 }
 

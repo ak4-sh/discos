@@ -1,0 +1,12 @@
+#include "lib/syscall.h"
+
+void user_main(void) {
+  console_write("DISCOS> ", 8);
+
+  for (;;) {
+    int c = keyboard_getchar(); // Blocking syscall
+
+    if (c >= 0)
+      console_putchar((char)c);
+  }
+}
