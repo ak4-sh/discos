@@ -11,4 +11,9 @@ void scheduler_tick(void);
 void scheduler_thread_exit(void);
 int user_thread_create(ThreadFunction func, ThreadArgs_t *args);
 
+#ifdef RR_SCHEDULING
+void block_curr_thread(void);
+void wake(Thread *t);
+#endif
+
 #endif

@@ -1,6 +1,9 @@
 #include "keyboard.h"
 #include "common/ringbuffer.h"
 #include "common/utils.h"
+#include "memory/vmm.h"
+#include "sched/scheduling.h"
+#include "sched/threading.h"
 #include <stdbool.h>
 
 #define RELEASE 0xF0
@@ -20,11 +23,14 @@ typedef struct Keyboard {
 } Keyboard;
 
 uint8_t scancodes[129];
-RingBuffer irq1_buf = {};
+RingBuffer irq1_buf = {0};
 
 char decoded_buf[129];
-RingBuffer rb = {};
+RingBuffer rb = {0};
 Keyboard kb = {0};
+
+static Thread *wait_storage[MAX_THREADS + 1];
+static RingBuffer keyboard_waiters;
 
 static const char lookup_table[128] = {
     [0x0D] = '\t',   [0x0E] = '`',
@@ -59,9 +65,20 @@ static const char shifted_symbols[128] = {
     [0x5D] = '|',
 };
 
+bool add_to_waitqueue(Thread *t) { return push(&keyboard_waiters, &t); }
+
+bool pop_from_waitqueue(Thread **res) {
+  if (pop(&keyboard_waiters, res))
+    return true;
+
+  return false;
+}
+
 void keyboard_init(void) {
   rb_init(&irq1_buf, (size_t)128, sizeof(uint8_t), scancodes, UINT8);
   rb_init(&rb, (size_t)128, sizeof(uint8_t), decoded_buf, CHAR);
+  rb_init(&keyboard_waiters, MAX_THREADS, sizeof(Thread *), wait_storage,
+          THREAD);
 }
 
 void keyboard_handle_irq(void) {
@@ -74,6 +91,8 @@ void keyboard_handle_irq(void) {
 
   if (!(status & 0xC0))
     (void)push(&irq1_buf, &scancode);
+
+  eat_input_queue(&rb);
 }
 
 void eat_input_queue(RingBuffer *b) {
@@ -135,7 +154,28 @@ void eat_input_queue(RingBuffer *b) {
     } else if (shift && shifted_symbols[code] != '\0') {
       c = shifted_symbols[code];
     }
+    if (!push(b, &c)) {
+      Thread *waiter;
 
-    (void)push(b, &c);
+      if (!pop(&keyboard_waiters, &waiter))
+        wake(waiter);
+    }
   }
+}
+
+char keyboard_read_char(void) {
+  uint32_t flags = irq_save();
+  char c;
+
+  while (pop(&rb, &c)) {
+    Thread *current = get_curr_running_thread();
+
+    if (push(&keyboard_waiters, &current))
+      fatal("keyboard wait queue full");
+
+    block_curr_thread();
+  }
+
+  irq_restore(flags);
+  return c;
 }

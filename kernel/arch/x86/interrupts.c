@@ -44,6 +44,7 @@ extern void irq0_stub(void);
 extern void irq1_stub(void);
 extern void reschedule_stub(void);
 extern void syscall_stub(void);
+extern void block_intr_stub(void);
 
 static uint64_t ticks = 0;
 static Thread *pending_reap;
@@ -87,6 +88,7 @@ void idt_init(void) {
   uintptr_t irq1_addr = (uintptr_t)&irq1_stub;
   uintptr_t reschedule_stub_addr = (uintptr_t)&reschedule_stub;
   uintptr_t syscall_stub_addr = (uintptr_t)&syscall_stub;
+  uintptr_t trigger_block_stub_addr = (uintptr_t)&block_intr_stub;
 
   // irq &irq0_stub0
   idt[32] = (idt_entry_t){
@@ -117,6 +119,13 @@ void idt_init(void) {
                           .kernel_cs = 0x08,
                           .attributes = 0x8E,
                           .isr_high = (uint16_t)(irq1_addr >> 16)};
+
+  idt[0x32] =
+      (idt_entry_t){.isr_low = (uint16_t)trigger_block_stub_addr,
+                    .reserved = 0,
+                    .kernel_cs = 0x08,
+                    .attributes = 0x8E,
+                    .isr_high = (uint16_t)(trigger_block_stub_addr >> 16)};
 
   idtr.base = (uint32_t)(uintptr_t)&idt[0];
   idtr.limit = sizeof(idt) - 1;
@@ -157,7 +166,8 @@ uint64_t timer_ticks(void) {
 }
 
 /* Save context before policy updates; reclaim only after switching away. */
-static uintptr_t dispatch(uintptr_t saved_esp, bool timer_interrupt) {
+static uintptr_t dispatch(uintptr_t saved_esp, bool timer_interrupt,
+                          bool block_intr) {
   if (pending_reap != NULL) {
     destroy_thread(pending_reap);
     pending_reap = NULL;
@@ -170,7 +180,7 @@ static uintptr_t dispatch(uintptr_t saved_esp, bool timer_interrupt) {
 
   if (timer_interrupt)
     scheduler_tick();
-  else
+  else if (!block_intr)
     scheduler_thread_exit();
 
   Thread *next = schedule(ticks);
@@ -192,15 +202,19 @@ uintptr_t syscall_handler(uintptr_t saved_esp) {
 }
 
 uintptr_t reschedule_handler(uintptr_t saved_esp) {
-  return dispatch(saved_esp, false);
+  return dispatch(saved_esp, false, false);
 }
 
 uintptr_t irq0_handler(uintptr_t saved_esp) {
   ++ticks;
-  return dispatch(saved_esp, true);
+  return dispatch(saved_esp, true, false);
 }
 
 uintptr_t irq1_handler(uintptr_t saved_esp) {
   keyboard_handle_irq();
   return saved_esp;
+}
+
+uintptr_t block_intr_handler(uintptr_t saved_esp) {
+  return dispatch(saved_esp, false, true);
 }

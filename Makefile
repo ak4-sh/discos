@@ -38,7 +38,7 @@ SOURCES = kernel/arch/x86/memos_2 kernel/kernel \
           kernel/memory/paging $(SCHEDULER_SOURCE) \
           kernel/memory/pmm kernel/memory/vmm \
           kernel/memory/kernel_allocator kernel/fs/filesystem \
-          kernel/fs/syscalls
+          kernel/fs/syscalls kernel/drivers/keyboard
 ifeq ($(FS_TEST),1)
 ifneq ($(SCHEDULER),rr)
 $(error The RAM disk thread tests require SCHEDULER=rr)

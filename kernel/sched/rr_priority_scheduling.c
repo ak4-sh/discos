@@ -1,6 +1,8 @@
+#include "common/utils.h"
+#include "drivers/keyboard.h"
 #ifdef RR_SCHEDULING
-#include "rr_priority_scheduling.h"
 #include "common/ringbuffer.h"
+#include "rr_priority_scheduling.h"
 #include "scheduling.h"
 #include "threading.h"
 #include <stdbool.h>
@@ -246,4 +248,46 @@ int thread_create(ThreadFunction func, ThreadArgs_t *args) {
 
   return thread.thread_id;
 }
+
+void block_curr_thread(void) {
+  Thread *t = current_thread;
+  if (t == NULL)
+    return;
+
+  if (t->status != RUNNING)
+    fatal("Cannot block without a running thread");
+
+  t->status = BLOCKED;
+  __asm__ volatile("int $0x32" ::: "memory", "cc");
+}
+
+void wake(Thread *t) {
+  if (t == NULL)
+    return;
+
+  if (t->status != BLOCKED)
+    fatal("Can't unblock a thread that's not blocked");
+
+  RingBuffer *queue;
+
+  switch (t->rr_priority) {
+  case HIGH:
+    queue = &high_rb;
+    break;
+  case MEDIUM:
+    queue = &medium_rb;
+    break;
+  case LOW:
+    queue = &low_rb;
+    break;
+  default:
+    fatal("invalid thread priority");
+  }
+
+  if (push(queue, &t))
+    fatal("ready queue full during wake");
+
+  t->status = READY;
+}
+
 #endif

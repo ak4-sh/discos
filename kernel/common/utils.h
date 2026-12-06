@@ -39,7 +39,7 @@ void print_decimal(uint64_t value);
 
 void print_hex(uint64_t value);
 
-void fatal(const char *message);
+_Noreturn void fatal(const char *message);
 
 void outb(uint16_t port, uint8_t val);
 

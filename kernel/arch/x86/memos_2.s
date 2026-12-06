@@ -99,7 +99,7 @@ _setup_pic:
     pic_write 0x21, 0x01
     pic_write 0xA1, 0x01
 
-    pic_write 0x21, 0xFE    # Unmask IRQ0 on the master PIC.
+    pic_write 0x21, 0xFC    # Unmask IRQ0 and IRQ1 on the master PIC.
     pic_write 0xA1, 0xFF    # Keep all slave PIC IRQs masked.
 
     ret
@@ -313,6 +313,49 @@ irq1_stub:
     popl %ds
     popal
     iret
+
+
+.globl block_intr_stub
+.type block_intr_stub, @function
+.extern block_intr_handler
+
+# Routine called when we fire a custom
+# interrupt when a task finishes before
+# its scheduled deadline
+block_intr_stub:
+    pushal
+    pushl %ds
+    pushl %es
+    pushl %fs
+    pushl %gs
+    pushl %ss
+
+    movw $0x10, %ax
+    movw %ax, %ds
+    movw %ax, %es
+    movw %ax, %fs
+    movw %ax, %gs
+    movw %ax, %ss
+
+    cld
+# first free position
+# after the reserved IRQs
+    movl %esp, %eax       # Save the frame address before aligning.
+    andl $-16, %esp
+    subl $12, %esp
+    pushl %eax
+    call block_intr_handler
+
+    movl %eax, %esp       # Restore whichever frame C selected.
+    popl %ss
+    popl %gs
+    popl %fs
+    popl %es
+    popl %ds
+    popal
+    iret
+
+
 
 .globl reschedule_stub
 .type reschedule_stub, @function
