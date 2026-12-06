@@ -1,5 +1,6 @@
 #include "arch/x86/interrupts.h"
 #include "common/utils.h"
+#include "drivers/keyboard.h"
 #include "fs/filesystem.h"
 #include "memory/kernel_allocator.h"
 #include "memory/mem_utils.h"

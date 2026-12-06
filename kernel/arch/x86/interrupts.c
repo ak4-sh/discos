@@ -1,6 +1,7 @@
 #include "interrupts.h"
 #include "common/ringbuffer.h"
 #include "common/utils.h"
+#include "drivers/keyboard.h"
 #include "memory/mem_utils.h"
 #include "sched/scheduling.h"
 #include "sched/threading.h"
@@ -9,10 +10,6 @@
 __attribute__((aligned(0x10))) static idt_entry_t idt[256];
 static idtr_t idtr;
 static uintptr_t idle_esp;
-
-static uint8_t scancodes[65];
-static RingBuffer rb = {0};
-
 __attribute__((noreturn)) void exception_handler(void);
 void exception_handler() { _halt_routine(); }
 
@@ -67,8 +64,6 @@ uint64_t get_ticks() { return ticks; }
  * */
 void idt_init(void) {
   uintptr_t isr_addr;
-
-  rb_init(&rb, (size_t)64, sizeof(uint8_t), scancodes, UINT8);
 
   for (int i = 0; i < 32; i++) {
     isr_addr = isr_stub_table[i];
@@ -126,6 +121,7 @@ void idt_init(void) {
   idtr.base = (uint32_t)(uintptr_t)&idt[0];
   idtr.limit = sizeof(idt) - 1;
 
+  keyboard_init();
   _load_idt(&idtr);
 }
 
@@ -205,13 +201,6 @@ uintptr_t irq0_handler(uintptr_t saved_esp) {
 }
 
 uintptr_t irq1_handler(uintptr_t saved_esp) {
-  uint8_t status = inb(0x64);
-  if (status & 0x01) {
-    uint8_t scancode = inb(0x60);
-
-    if (!(status & 0xC0)) {
-      (void)push(&rb, &scancode);
-    }
-  }
+  keyboard_handle_irq();
   return saved_esp;
 }
