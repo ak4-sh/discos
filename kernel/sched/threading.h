@@ -79,6 +79,7 @@ typedef struct {
   bool is_user;
   uint32_t user_stack_base;
   uint32_t user_stack_pages;
+  uint32_t user_code_base;
 } Thread;
 
 /* Returns 1 on success or 0 if the heap is full. */

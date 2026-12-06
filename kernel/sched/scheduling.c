@@ -1,9 +1,9 @@
 #ifdef RMS_SCHEDULING
 #include "scheduling.h"
-#include "lookup_table.h"
-#include "threading.h"
 #include "common/utils.h"
+#include "lookup_table.h"
 #include "memory/vmm.h"
+#include "threading.h"
 #include <stdbool.h>
 #include <stddef.h>
 static Thread threads[MAX_THREADS];
@@ -194,6 +194,41 @@ static void release_periodic_threads(uint64_t ticks) {
       heap_insert(ready_heap, &ready_count, MAX_THREADS, thread);
     }
   }
+}
+
+int user_thread_create(ThreadFunction func, ThreadArgs_t *args) {
+  if (func == NULL || args == NULL)
+    return -1;
+
+  int idx = get_free_index();
+  if (idx == -1)
+    return idx;
+
+  ThreadArgs_t *t_args = args;
+
+  if (t_args->metadata.period != 0) {
+    if (check_feasibility((unsigned)t_args->metadata.cost,
+                          (unsigned)t_args->metadata.period) < 0) {
+      return -1;
+    }
+  }
+
+  Thread thread;
+
+  bool err = init_user_thread(&thread, func, args);
+  if (err) {
+    return -1;
+  }
+
+  thread.remaining_budget = t_args->metadata.cost;
+  threads[idx] = thread;
+  Thread *thread_addr = &threads[idx];
+
+  if (heap_insert(ready_heap, &ready_count, MAX_THREADS, thread_addr) == 0) {
+    destroy_thread(thread_addr);
+    return -1;
+  }
+  return thread.thread_id;
 }
 
 /*

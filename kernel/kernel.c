@@ -1,12 +1,12 @@
-#include "fs/filesystem.h"
 #include "arch/x86/interrupts.h"
+#include "common/utils.h"
+#include "fs/filesystem.h"
 #include "memory/kernel_allocator.h"
 #include "memory/mem_utils.h"
 #include "memory/pmm.h"
+#include "memory/vmm.h"
 #include "sched/scheduling.h"
 #include "sched/threading.h"
-#include "common/utils.h"
-#include "memory/vmm.h"
 #ifdef RAMDISK_TEST
 #include "test_file.h"
 #endif
@@ -213,6 +213,7 @@ void kernel_main(uint32_t magic, uint32_t boot_info_address) {
 #else
   static ThreadArgs_t user_args = {
       .priority = MEDIUM,
+      .metadata = {.cost = 100, .period = 1000},
   };
 
   if (user_thread_create(unused_user_func, &user_args) < 0)

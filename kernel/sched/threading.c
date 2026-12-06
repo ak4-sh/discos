@@ -1,9 +1,9 @@
 #include "threading.h"
+#include "common/utils.h"
 #include "fs/filesystem.h"
 #include "memory/kernel_allocator.h"
-#include "scheduling.h"
-#include "common/utils.h"
 #include "memory/vmm.h"
+#include "scheduling.h"
 #include <stddef.h>
 static ThreadID next_thread_id = {0};
 
@@ -141,8 +141,18 @@ static _Noreturn void thread_entry(void) {
  * fake context
  * */
 void reset_thread_context(Thread *thread) {
-  thread->stack_pointer = fake_initial_context(
-      (void *)(uintptr_t)thread->original_stack_top, thread_entry);
+  void *kernel_top = (void *)(uintptr_t)thread->original_stack_top;
+
+  if (thread->is_user) {
+    uintptr_t user_top = (uintptr_t)thread->user_stack_base +
+                         ((uintptr_t)thread->user_stack_pages << PAGE_SIZE);
+
+    thread->stack_pointer = fake_initial_userspace_context(
+        kernel_top, (void (*)(void))(uintptr_t)thread->user_code_base,
+        (void *)user_top);
+  } else {
+    thread->stack_pointer = fake_initial_context(kernel_top, thread_entry);
+  }
 }
 
 bool init_user_thread(Thread *out, ThreadFunction func, ThreadArgs_t *args) {
@@ -187,8 +197,6 @@ bool init_user_thread(Thread *out, ThreadFunction func, ThreadArgs_t *args) {
   uintptr_t kernel_top = (uintptr_t)kernel_base + (1u << PAGE_SIZE);
   uintptr_t user_top = (uintptr_t)user_base + (1u << PAGE_SIZE);
 
-  ThreadArgs_t *t_args = args;
-
   uintptr_t saved_context = fake_initial_userspace_context(
       (void *)kernel_top, (void (*)(void))(uintptr_t)user_code,
       (void *)user_top);
@@ -204,6 +212,7 @@ bool init_user_thread(Thread *out, ThreadFunction func, ThreadArgs_t *args) {
       .stack_pointer = saved_context,
       .args = args,
       .function = func,
+      .user_code_base = user_code,
   };
 
   if (fd_table_init(&thread.fdt, 16)) {
@@ -212,6 +221,9 @@ bool init_user_thread(Thread *out, ThreadFunction func, ThreadArgs_t *args) {
 
     if (vmm_free(user_base, 1))
       fatal("Failed to free thread page");
+
+    if (vmm_free(user_code, 1))
+      fatal("Failed to free user thread code page");
 
     return true;
   }
@@ -266,6 +278,9 @@ void destroy_thread(Thread *t) {
 
   if (t->is_user && vmm_free(t->user_stack_base, t->user_stack_pages))
     fatal("failed to free user stack");
+
+  if (t->is_user && vmm_free(t->user_code_base, 1))
+    fatal("failed to free user code");
 
   *t = (Thread){.status = FREE};
 }
