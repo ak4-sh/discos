@@ -316,6 +316,43 @@ reschedule_stub:
     popal
     iret
 
+.globl syscall_stub
+.type syscall_stub, @function
+.extern syscall_handler
+syscall_stub:
+    pushal
+    pushl %ds
+    pushl %es
+    pushl %fs
+    pushl %gs
+    pushl %ss
+
+    movw $0x10, %ax
+    movw %ax, %ds
+    movw %ax, %es
+    movw %ax, %fs
+    movw %ax, %gs
+    movw %ax, %ss
+
+    cld
+
+# first free position
+# after the reserved IRQs
+    movl %esp, %eax       # Save the frame address before aligning.
+    andl $-16, %esp
+    subl $12, %esp
+    pushl %eax
+    call syscall_handler
+
+    movl %eax, %esp       # Restore whichever frame C selected.
+    popl %ss
+    popl %gs
+    popl %fs
+    popl %es
+    popl %ds
+    popal
+    iret
+
 .global fake_initial_context
 .type fake_initial_context, @function
 
@@ -386,5 +423,20 @@ isr_stub_table:
     .irp vector,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
         .long isr_stub_\vector
     .endr
+
+.section .user.text, "ax"
+.code32
+.global user_entry
+.type user_entry, @function
+
+user_entry:
+    int $0x31
+
+1:
+    pause
+    jmp 1b
+
+.global user_entry_end
+user_entry_end:
 
 .section .note.GNU-stack, "", @progbits

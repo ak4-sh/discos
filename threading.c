@@ -11,7 +11,8 @@ uint64_t last_timestamp = 0;
 
 extern uintptr_t fake_initial_context(void *stack_top, void (*entry)(void));
 static _Noreturn void thread_entry(void);
-static _Noreturn void user_entry(void);
+extern const unsigned char user_entry[];
+extern const unsigned char user_entry_end[];
 extern uintptr_t fake_initial_userspace_context(void *kernel_stack_top,
                                                 void (*user_entry)(void),
                                                 void *user_stack_pointer);
@@ -150,21 +151,47 @@ bool init_user_thread(Thread *out, ThreadFunction func, ThreadArgs_t *args) {
   ThreadID tid = generate_thread_id(timestamp);
   uint32_t kernel_base;
   uint32_t user_base;
+  uint32_t user_code;
   if (vmm_alloc(1, PAGE_WRITABLE, &kernel_base))
     return true;
   if (vmm_alloc(1, PAGE_WRITABLE | PAGE_USER, &user_base)) {
     if (vmm_free(kernel_base, 1))
       fatal("failed to free user thread kernel page");
-
     return true;
   }
+
+  if (vmm_alloc(1, PAGE_WRITABLE | PAGE_USER, &user_code)) {
+    if (vmm_free(kernel_base, 1))
+      fatal("failed to free user thread kernel page");
+    if (vmm_free(user_base, 1))
+      fatal("failed to free user base page");
+    return true;
+  }
+
+  uintptr_t code_size = (uintptr_t)user_entry_end - (uintptr_t)user_entry;
+
+  if (code_size == 0 || code_size > 4096) {
+    if (vmm_free(kernel_base, 1))
+      fatal("failed to free user thread kernel page");
+    if (vmm_free(user_base, 1))
+      fatal("failed to free user base page");
+    if (vmm_free(user_code, 1))
+      fatal("failed to free user code page");
+    return true;
+  }
+
+  unsigned char *dst = (unsigned char *)(uintptr_t)user_code;
+  for (uintptr_t i = 0; i < code_size; ++i)
+    dst[i] = user_entry[i];
 
   uintptr_t kernel_top = (uintptr_t)kernel_base + (1u << PAGE_SIZE);
   uintptr_t user_top = (uintptr_t)user_base + (1u << PAGE_SIZE);
 
   ThreadArgs_t *t_args = args;
+
   uintptr_t saved_context = fake_initial_userspace_context(
-      (void *)kernel_top, user_entry, (void *)user_top);
+      (void *)kernel_top, (void (*)(void))(uintptr_t)user_code,
+      (void *)user_top);
 
   Thread thread = {
       .thread_id = tid,

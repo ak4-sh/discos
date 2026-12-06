@@ -41,6 +41,7 @@ void page_fault_handler(uint32_t address, uint32_t error,
 extern const uintptr_t isr_stub_table[32];
 extern void irq0_stub(void);
 extern void reschedule_stub(void);
+extern void syscall_stub(void);
 
 static uint64_t ticks = 0;
 static Thread *pending_reap;
@@ -82,6 +83,7 @@ void idt_init(void) {
 
   uintptr_t irq0_addr = (uintptr_t)&irq0_stub;
   uintptr_t reschedule_stub_addr = (uintptr_t)&reschedule_stub;
+  uintptr_t syscall_stub_addr = (uintptr_t)&syscall_stub;
 
   // irq &irq0_stub0
   idt[32] = (idt_entry_t){
@@ -99,6 +101,12 @@ void idt_init(void) {
       .attributes = 0x8E,
       .isr_high = (uint16_t)(reschedule_stub_addr >> 16),
   };
+
+  idt[0x31] = (idt_entry_t){.isr_low = (uint16_t)syscall_stub_addr,
+                            .reserved = 0,
+                            .kernel_cs = 0x08,
+                            .attributes = 0xEE,
+                            .isr_high = (uint16_t)(syscall_stub_addr >> 16)};
 
   idtr.base = (uint32_t)(uintptr_t)&idt[0];
   idtr.limit = sizeof(idt) - 1;
@@ -164,6 +172,12 @@ static uintptr_t dispatch(uintptr_t saved_esp, bool timer_interrupt) {
   }
 
   return idle_esp;
+}
+uintptr_t syscall_handler(uintptr_t saved_esp) {
+  set_cursor(WIDTH * 4);
+  print("hello", 7);
+  screen_copy();
+  return saved_esp;
 }
 
 uintptr_t reschedule_handler(uintptr_t saved_esp) {

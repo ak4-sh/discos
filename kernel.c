@@ -175,6 +175,8 @@ void launch_demo(void) {
     fatal("failed to create fourth thread");
 }
 
+static void unused_user_func(void *arg) { (void)arg; }
+
 void kernel_main(uint32_t magic, uint32_t boot_info_address) {
   init(magic, boot_info_address);
   setup_gdt();
@@ -201,4 +203,10 @@ void kernel_main(uint32_t magic, uint32_t boot_info_address) {
   set_cursor((2) * WIDTH);
   print("File system initialised successfully", 7);
   screen_copy();
+  static ThreadArgs_t user_args = {
+      .priority = MEDIUM,
+  };
+
+  if (user_thread_create(unused_user_func, &user_args) < 0)
+    fatal("failed to create user thread");
 }
