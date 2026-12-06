@@ -7,6 +7,9 @@
 #include "threading.h"
 #include "utils.h"
 #include "vmm.h"
+#ifdef RAMDISK_TEST
+#include "test_file.h"
+#endif
 #include <stddef.h>
 #include <stdint.h>
 
@@ -175,7 +178,9 @@ void launch_demo(void) {
     fatal("failed to create fourth thread");
 }
 
+#ifndef RAMDISK_TEST
 static void unused_user_func(void *arg) { (void)arg; }
+#endif
 
 void kernel_main(uint32_t magic, uint32_t boot_info_address) {
   init(magic, boot_info_address);
@@ -203,10 +208,14 @@ void kernel_main(uint32_t magic, uint32_t boot_info_address) {
   set_cursor((2) * WIDTH);
   print("File system initialised successfully", 7);
   screen_copy();
+#ifdef RAMDISK_TEST
+  ramdisk_tests_start();
+#else
   static ThreadArgs_t user_args = {
       .priority = MEDIUM,
   };
 
   if (user_thread_create(unused_user_func, &user_args) < 0)
     fatal("failed to create user thread");
+#endif
 }

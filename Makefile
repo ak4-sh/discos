@@ -28,6 +28,17 @@ endif
 
 BUILD_DIR = build/$(SCHEDULER)
 SOURCES = memos_2 kernel threading mem_utils utils interrupts lookup_table ringbuffer paging $(SCHEDULER_SOURCE) pmm vmm kernel_allocator filesystem syscalls
+ifeq ($(FS_TEST),1)
+ifneq ($(SCHEDULER),rr)
+$(error The RAM disk thread tests require SCHEDULER=rr)
+endif
+BUILD_DIR = build/test-$(SCHEDULER)
+CPPFLAGS += -DRAMDISK_TEST
+SOURCES += test_file
+KERNEL = kernel-test.elf
+else
+KERNEL = kernel.elf
+endif
 OBJECTS = $(addprefix $(BUILD_DIR)/,$(addsuffix .o,$(SOURCES)))
 
 QEMU ?= qemu-system-i386
@@ -35,8 +46,8 @@ MEMORY ?= 1024
 IMAGE ?= memos-2.img
 QEMU_FLAGS = -m $(MEMORY) -display cocoa,zoom-to-fit=on
 
-.PHONY: all clean run run-kernel FORCE
-all: kernel.elf
+.PHONY: all clean run run-kernel test test-kernel FORCE
+all: $(KERNEL)
 
 # Boot the static exported image independently of the source build.
 run:
@@ -46,7 +57,7 @@ run:
 run-kernel: kernel.elf
 	$(QEMU) $(QEMU_FLAGS) -kernel kernel.elf
 
-kernel.elf: $(OBJECTS) linker.ld FORCE
+$(KERNEL): $(OBJECTS) linker.ld FORCE
 	$(LD) $(LDFLAGS) -o $@ $(OBJECTS)
 
 $(BUILD_DIR)/%.o: %.s | $(BUILD_DIR)
@@ -59,6 +70,12 @@ $(BUILD_DIR):
 	mkdir -p $@
 
 clean:
-	rm -rf build kernel.elf
+	rm -rf build kernel.elf kernel-test.elf
+
+test-kernel:
+	$(MAKE) FS_TEST=1 SCHEDULER=rr all
+
+test: test-kernel
+	python3 tests/run_ramdisk.py "$(QEMU)" kernel-test.elf
 
 -include $(OBJECTS:.o=.d)
