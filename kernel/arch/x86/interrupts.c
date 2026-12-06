@@ -7,6 +7,13 @@
 #include "sched/threading.h"
 #include <stddef.h>
 
+typedef struct InterruptFrame {
+  uint32_t ss, gs, fs, es, ds;
+  uint32_t edi, esi, ebp, esp_unused;
+  uint32_t ebx, edx, ecx, eax;
+  uint32_t eip, cs, eflags;
+} InterruptFrame;
+
 __attribute__((aligned(0x10))) static idt_entry_t idt[256];
 static idtr_t idtr;
 static uintptr_t idle_esp;
@@ -194,11 +201,21 @@ static uintptr_t dispatch(uintptr_t saved_esp, bool timer_interrupt,
 
   return idle_esp;
 }
-uintptr_t syscall_handler(uintptr_t saved_esp) {
-  set_cursor(WIDTH * 4);
-  print("hello", 7);
-  screen_copy();
-  return saved_esp;
+
+/*
+ * Syscall convention:
+ * Syscall number / identifier in EAX
+ * Syscall arg 1 in EBX
+ * Syscall arg 2 in ECX
+ * Syscall arg 3 in EDX
+ * */
+uintptr_t syscall_handler(InterruptFrame *f) {
+  uint32_t syscall_num = f->eax;
+  uint32_t arg1 = f->ebx;
+  uint32_t arg2 = f->ecx;
+  uint32_t arg3 = f->edx;
+
+  return (uintptr_t)f;
 }
 
 uintptr_t reschedule_handler(uintptr_t saved_esp) {
