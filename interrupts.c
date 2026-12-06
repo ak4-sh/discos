@@ -1,8 +1,8 @@
 #include "interrupts.h"
+#include "mem_utils.h"
 #include "scheduling.h"
 #include "threading.h"
 #include "utils.h"
-#include "vmm.h"
 #include <stddef.h>
 
 __attribute__((aligned(0x10))) static idt_entry_t idt[256];
@@ -157,7 +157,13 @@ static uintptr_t dispatch(uintptr_t saved_esp, bool timer_interrupt) {
   Thread *next = schedule(ticks);
   if (previous != NULL && previous->status == TERMINATED)
     pending_reap = previous;
-  return next != NULL ? next->stack_pointer : idle_esp;
+
+  if (next != NULL) {
+    tss_set_kernel_stack(next->original_stack_top);
+    return next->stack_pointer;
+  }
+
+  return idle_esp;
 }
 
 uintptr_t reschedule_handler(uintptr_t saved_esp) {
