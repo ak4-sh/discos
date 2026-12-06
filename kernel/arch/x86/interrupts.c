@@ -1,8 +1,8 @@
 #include "interrupts.h"
-#include "mem_utils.h"
-#include "scheduling.h"
-#include "threading.h"
-#include "utils.h"
+#include "memory/mem_utils.h"
+#include "sched/scheduling.h"
+#include "sched/threading.h"
+#include "common/utils.h"
 #include <stddef.h>
 
 __attribute__((aligned(0x10))) static idt_entry_t idt[256];

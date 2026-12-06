@@ -1,7 +1,7 @@
 #ifndef MEM_UTILS_H
 #define MEM_UTILS_H
 
-#include "utils.h"
+#include "common/utils.h"
 
 typedef uint32_t GdtBase;
 

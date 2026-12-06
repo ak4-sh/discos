@@ -1,9 +1,9 @@
 #include "threading.h"
-#include "filesystem.h"
-#include "kernel_allocator.h"
+#include "fs/filesystem.h"
+#include "memory/kernel_allocator.h"
 #include "scheduling.h"
-#include "utils.h"
-#include "vmm.h"
+#include "common/utils.h"
+#include "memory/vmm.h"
 #include <stddef.h>
 static ThreadID next_thread_id = {0};
 

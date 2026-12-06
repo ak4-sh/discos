@@ -1,5 +1,5 @@
 CompileFlags:
-  Add: [-target, i386-unknown-none-elf, -m32, -march=i386, -std=c11, -ffreestanding, -DRR_SCHEDULING]
+  Add: [-target, i386-unknown-none-elf, -m32, -march=i386, -std=c11, -ffreestanding, -DRR_SCHEDULING, -I/Users/akash/Personal/Uni/Operating Systems/micros/kernel, -I/Users/akash/Personal/Uni/Operating Systems/micros/tests]
 
 Documentation:
   CommentFormat: Doxygen

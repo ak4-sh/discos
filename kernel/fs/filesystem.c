@@ -1,7 +1,7 @@
 #include "filesystem.h"
-#include "kernel_allocator.h"
-#include "utils.h"
-#include "vmm.h"
+#include "memory/kernel_allocator.h"
+#include "common/utils.h"
+#include "memory/vmm.h"
 #include <limits.h>
 #include <stdbool.h>
 #include <stddef.h>

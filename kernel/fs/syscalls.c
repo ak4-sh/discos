@@ -1,9 +1,9 @@
 #include "filesystem.h"
-#include "kernel_allocator.h"
-#include "scheduling.h"
-#include "threading.h"
-#include "utils.h"
-#include "vmm.h"
+#include "memory/kernel_allocator.h"
+#include "sched/scheduling.h"
+#include "sched/threading.h"
+#include "common/utils.h"
+#include "memory/vmm.h"
 #include <limits.h>
 #include <stdbool.h>
 #include <stddef.h>

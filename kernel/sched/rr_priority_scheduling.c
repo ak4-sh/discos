@@ -1,6 +1,6 @@
 #ifdef RR_SCHEDULING
 #include "rr_priority_scheduling.h"
-#include "ringbuffer.h"
+#include "common/ringbuffer.h"
 #include "scheduling.h"
 #include "threading.h"
 #include <stdbool.h>

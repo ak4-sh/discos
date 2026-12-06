@@ -2,8 +2,8 @@
 #include "scheduling.h"
 #include "lookup_table.h"
 #include "threading.h"
-#include "utils.h"
-#include "vmm.h"
+#include "common/utils.h"
+#include "memory/vmm.h"
 #include <stdbool.h>
 #include <stddef.h>
 static Thread threads[MAX_THREADS];

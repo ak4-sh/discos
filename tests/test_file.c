@@ -19,11 +19,11 @@
 */
 
 #include "test_file.h"
-#include "interrupts.h"
-#include "scheduling.h"
-#include "syscalls.h"
-#include "utils.h"
-#include "vmm.h"
+#include "arch/x86/interrupts.h"
+#include "sched/scheduling.h"
+#include "fs/syscalls.h"
+#include "common/utils.h"
+#include "memory/vmm.h"
 #include <stddef.h>
 #include <stdint.h>
 
