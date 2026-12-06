@@ -20,7 +20,7 @@ bool rb_init(RingBuffer *rb, size_t capacity, size_t element_size, void *buffer,
   rb->element_size = element_size;
   rb->head = 0;
   rb->tail = 0;
-  rb->type = THREAD;
+  rb->type = type;
   return true;
 }
 

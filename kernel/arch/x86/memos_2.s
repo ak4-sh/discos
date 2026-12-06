@@ -276,6 +276,44 @@ irq0_stub:
     popal
     iret
 
+.globl irq1_stub
+.type irq1_stub, @function
+.extern irq1_handler
+irq1_stub:
+    pushal
+    pushl %ds
+    pushl %es
+    pushl %fs
+    pushl %gs
+    pushl %ss
+
+    movw $0x10, %ax
+    movw %ax, %ds
+    movw %ax, %es
+    movw %ax, %fs
+    movw %ax, %gs
+    movw %ax, %ss
+
+    cld
+
+    movb $0x20, %al
+    outb %al, $0x20
+
+    movl %esp, %eax       # Save the frame address before aligning.
+    andl $-16, %esp
+    subl $12, %esp
+    pushl %eax
+    call irq1_handler
+
+    movl %eax, %esp       # Restore whichever frame C selected.
+    popl %ss
+    popl %gs
+    popl %fs
+    popl %es
+    popl %ds
+    popal
+    iret
+
 .globl reschedule_stub
 .type reschedule_stub, @function
 .extern reschedule_handler

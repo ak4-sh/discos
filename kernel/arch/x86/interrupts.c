@@ -1,13 +1,17 @@
 #include "interrupts.h"
+#include "common/ringbuffer.h"
+#include "common/utils.h"
 #include "memory/mem_utils.h"
 #include "sched/scheduling.h"
 #include "sched/threading.h"
-#include "common/utils.h"
 #include <stddef.h>
 
 __attribute__((aligned(0x10))) static idt_entry_t idt[256];
 static idtr_t idtr;
 static uintptr_t idle_esp;
+
+static uint8_t scancodes[65];
+static RingBuffer rb = {0};
 
 __attribute__((noreturn)) void exception_handler(void);
 void exception_handler() { _halt_routine(); }
@@ -40,6 +44,7 @@ void page_fault_handler(uint32_t address, uint32_t error,
 
 extern const uintptr_t isr_stub_table[32];
 extern void irq0_stub(void);
+extern void irq1_stub(void);
 extern void reschedule_stub(void);
 extern void syscall_stub(void);
 
@@ -63,6 +68,8 @@ uint64_t get_ticks() { return ticks; }
 void idt_init(void) {
   uintptr_t isr_addr;
 
+  rb_init(&rb, (size_t)64, sizeof(uint8_t), scancodes, UINT8);
+
   for (int i = 0; i < 32; i++) {
     isr_addr = isr_stub_table[i];
 
@@ -82,6 +89,7 @@ void idt_init(void) {
   }
 
   uintptr_t irq0_addr = (uintptr_t)&irq0_stub;
+  uintptr_t irq1_addr = (uintptr_t)&irq1_stub;
   uintptr_t reschedule_stub_addr = (uintptr_t)&reschedule_stub;
   uintptr_t syscall_stub_addr = (uintptr_t)&syscall_stub;
 
@@ -107,6 +115,13 @@ void idt_init(void) {
                             .kernel_cs = 0x08,
                             .attributes = 0xEE,
                             .isr_high = (uint16_t)(syscall_stub_addr >> 16)};
+
+  // irq1, i.e. keyboard
+  idt[33] = (idt_entry_t){.isr_low = (uint16_t)irq1_addr,
+                          .reserved = 0,
+                          .kernel_cs = 0x08,
+                          .attributes = 0x8E,
+                          .isr_high = (uint16_t)(irq1_addr >> 16)};
 
   idtr.base = (uint32_t)(uintptr_t)&idt[0];
   idtr.limit = sizeof(idt) - 1;
@@ -187,4 +202,16 @@ uintptr_t reschedule_handler(uintptr_t saved_esp) {
 uintptr_t irq0_handler(uintptr_t saved_esp) {
   ++ticks;
   return dispatch(saved_esp, true);
+}
+
+uintptr_t irq1_handler(uintptr_t saved_esp) {
+  uint8_t status = inb(0x64);
+  if (status & 0x01) {
+    uint8_t scancode = inb(0x60);
+
+    if (!(status & 0xC0)) {
+      (void)push(&rb, &scancode);
+    }
+  }
+  return saved_esp;
 }
