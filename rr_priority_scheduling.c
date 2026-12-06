@@ -3,8 +3,6 @@
 #include "ringbuffer.h"
 #include "scheduling.h"
 #include "threading.h"
-#include "utils.h"
-#include "vmm.h"
 #include <stdbool.h>
 #include <stddef.h>
 
@@ -151,6 +149,54 @@ static int get_free_index(RrPriority priority) {
     }
   }
   return -1;
+}
+
+int user_thread_create(ThreadFunction func, ThreadArgs_t *args) {
+  if (func == NULL || args == NULL)
+    return -1;
+  ThreadArgs_t *t_args = args;
+  int idx;
+
+  idx = get_free_index(t_args->priority);
+  if (idx == -1)
+    return idx;
+
+  Thread thread;
+
+  if (init_user_thread(&thread, func, args))
+    return -1;
+
+  thread.rr_priority = t_args->priority;
+
+  Thread *threads;
+  RingBuffer *rb;
+  switch (thread.rr_priority) {
+  case HIGH:
+    threads = high_priority_threads;
+    rb = &high_rb;
+    break;
+
+  case MEDIUM:
+    threads = medium_priority_threads;
+    rb = &medium_rb;
+    break;
+  case LOW:
+    threads = low_priority_threads;
+    rb = &low_rb;
+    break;
+  default:
+    return -1;
+  }
+  threads[idx] = thread;
+  Thread *thread_addr = &threads[idx];
+
+  if (push(rb, &thread_addr)) {
+
+    destroy_thread(thread_addr);
+    return -1;
+  }
+
+  return thread.thread_id;
 }
 
 int thread_create(ThreadFunction func, ThreadArgs_t *args) {

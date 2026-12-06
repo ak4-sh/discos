@@ -9,4 +9,9 @@ Thread *get_curr_running_thread(void);
 int thread_create(ThreadFunction func, ThreadArgs_t *args);
 void scheduler_tick(void);
 void scheduler_thread_exit(void);
+
+#ifdef RR_SCHEDULING
+int user_thread_create(ThreadFunction func, ThreadArgs_t *args);
+#endif
+
 #endif

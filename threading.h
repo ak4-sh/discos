@@ -95,4 +95,6 @@ bool init_thread(Thread *out, ThreadFunction func, ThreadArgs_t *args);
 void reset_thread_context(Thread *thread);
 int thread_precedes(const Thread *left, const Thread *right);
 void destroy_thread(Thread *t);
+bool init_user_thread(Thread *out, ThreadFunction func, ThreadArgs_t *args);
+
 #endif
