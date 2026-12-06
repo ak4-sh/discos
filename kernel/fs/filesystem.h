@@ -61,6 +61,7 @@ int rd_unlink(char *p);
 int rd_readdir(int open_file_idx, char *addr);
 int rd_chmod(char *p, AccessMode m);
 bool close_all_fds(FdTable *fdt);
+int rd_file_size(int open_file_idx, uint32_t *out_size);
 
 #define FD_UNUSED UINT32_MAX
 #define FD_RESERVED (UINT32_MAX - 1)

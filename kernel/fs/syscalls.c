@@ -1,9 +1,9 @@
+#include "common/utils.h"
 #include "filesystem.h"
 #include "memory/kernel_allocator.h"
+#include "memory/vmm.h"
 #include "sched/scheduling.h"
 #include "sched/threading.h"
-#include "common/utils.h"
-#include "memory/vmm.h"
 #include <limits.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -225,6 +225,29 @@ int sys_readdir(int fd, char *addr) {
 int sys_chmod(char *p, AccessMode m) {
   uint32_t f = irq_save();
   int ret = rd_chmod(p, m);
+  irq_restore(f);
+  return ret;
+}
+
+int sys_file_size(int fd, uint32_t *out_size) {
+  uint32_t f = irq_save();
+  if (fd < 0) {
+    irq_restore(f);
+    return -1;
+  }
+
+  Thread *t = get_curr_running_thread();
+  if (t == NULL) {
+    irq_restore(f);
+    return -1;
+  }
+
+  if (t->fdt == NULL || (size_t)fd > t->fdt->max_count) {
+    irq_restore(f);
+    return -1;
+  }
+
+  int ret = rd_file_size(t->fdt->fds[fd], out_size);
   irq_restore(f);
   return ret;
 }

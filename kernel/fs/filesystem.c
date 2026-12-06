@@ -1,6 +1,6 @@
 #include "filesystem.h"
-#include "memory/kernel_allocator.h"
 #include "common/utils.h"
+#include "memory/kernel_allocator.h"
 #include "memory/vmm.h"
 #include <limits.h>
 #include <stdbool.h>
@@ -1088,4 +1088,19 @@ bool close_all_fds(FdTable *fdt) {
   }
 
   return false;
+}
+
+int rd_file_size(int open_file_idx, uint32_t *out_size) {
+  if (oft == NULL || open_file_idx < 0 || out_size == NULL)
+    return -1;
+
+  if ((size_t)open_file_idx >= oft->max_count)
+    return -1;
+
+  Inode *inode = oft->files[open_file_idx].i;
+  if (inode == NULL)
+    return -1;
+
+  *out_size = inode->size;
+  return 0;
 }
