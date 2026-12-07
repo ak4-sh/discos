@@ -155,81 +155,65 @@ void reset_thread_context(Thread *thread) {
   }
 }
 
-bool init_user_thread(Thread *out, ThreadFunction func, ThreadArgs_t *args) {
-  uint64_t timestamp = 0;
-  timestamp = _check_tst();
-  ThreadID tid = generate_thread_id(timestamp);
+bool init_user_thread(Thread *out, ThreadFunction entry,
+                      const ThreadArgs_t *args, uintptr_t user_exit_address) {
+  if (out == NULL || entry == NULL || args == NULL || user_exit_address == 0)
+    return true;
+
+  const uint32_t user_pages = 4; // 16 KiB stack
   uint32_t kernel_base;
   uint32_t user_base;
-  uint32_t user_code;
+
   if (vmm_alloc(1, PAGE_WRITABLE, &kernel_base))
     return true;
-  if (vmm_alloc(1, PAGE_WRITABLE | PAGE_USER, &user_base)) {
-    if (vmm_free(kernel_base, 1))
-      fatal("failed to free user thread kernel page");
-    return true;
-  }
 
-  if (vmm_alloc(1, PAGE_WRITABLE | PAGE_USER, &user_code)) {
-    if (vmm_free(kernel_base, 1))
-      fatal("failed to free user thread kernel page");
-    if (vmm_free(user_base, 1))
-      fatal("failed to free user base page");
-    return true;
-  }
-
-  uintptr_t code_size = (uintptr_t)user_entry_end - (uintptr_t)user_entry;
-
-  if (code_size == 0 || code_size > 4096) {
-    if (vmm_free(kernel_base, 1))
-      fatal("failed to free user thread kernel page");
-    if (vmm_free(user_base, 1))
-      fatal("failed to free user base page");
-    if (vmm_free(user_code, 1))
-      fatal("failed to free user code page");
-    return true;
-  }
-
-  unsigned char *dst = (unsigned char *)(uintptr_t)user_code;
-  for (uintptr_t i = 0; i < code_size; ++i)
-    dst[i] = user_entry[i];
+  if (vmm_alloc(user_pages, PAGE_USER | PAGE_WRITABLE, &user_base))
+    goto free_kernel;
 
   uintptr_t kernel_top = (uintptr_t)kernel_base + (1u << PAGE_SIZE);
-  uintptr_t user_top = (uintptr_t)user_base + (1u << PAGE_SIZE);
 
-  uintptr_t saved_context = fake_initial_userspace_context(
-      (void *)kernel_top, (void (*)(void))(uintptr_t)user_code,
-      (void *)user_top);
+  uintptr_t user_top =
+      (uintptr_t)user_base + ((uintptr_t)user_pages << PAGE_SIZE);
+
+  uintptr_t user_esp = (user_top & ~(uintptr_t)15) - 20;
+  uint32_t *stack = (uint32_t *)user_esp;
+
+  stack[0] = (uint32_t)user_exit_address;
+  stack[1] = (uint32_t)(uintptr_t)args->args;
 
   Thread thread = {
-      .thread_id = tid,
+      .thread_id = generate_thread_id(_check_tst()),
       .status = READY,
+      .function = entry,
       .stack_base = kernel_base,
       .original_stack_top = kernel_top,
       .is_user = true,
       .user_stack_base = user_base,
-      .user_stack_pages = 1,
-      .stack_pointer = saved_context,
-      .args = args,
-      .function = func,
-      .user_code_base = user_code,
+      .user_stack_pages = user_pages,
+      .rr_priority = args->priority,
+      .args_storage = *args,
   };
 
-  if (fd_table_init(&thread.fdt, 16)) {
-    if (vmm_free(kernel_base, 1))
-      fatal("Failed to free thread page");
+  thread.stack_pointer = fake_initial_userspace_context(
+      (void *)kernel_top, (void (*)(void))entry, (void *)user_esp);
 
-    if (vmm_free(user_base, 1))
-      fatal("Failed to free thread page");
-
-    if (vmm_free(user_code, 1))
-      fatal("Failed to free user thread code page");
-
-    return true;
-  }
+  if (fd_table_init(&thread.fdt, 16))
+    goto free_user;
 
   *out = thread;
+
+  out->args = &out->args_storage;
   return false;
+
+free_user:
+  if (vmm_free(user_base, user_pages))
+    fatal("failed to free user stack");
+
+free_kernel:
+  if (vmm_free(kernel_base, 1))
+    fatal("failed to free kernel stack");
+
+  return true;
 }
 
 // Constructor for creating a new
@@ -279,8 +263,23 @@ void destroy_thread(Thread *t) {
   if (t->is_user && vmm_free(t->user_stack_base, t->user_stack_pages))
     fatal("failed to free user stack");
 
-  if (t->is_user && vmm_free(t->user_code_base, 1))
-    fatal("failed to free user code");
+  t->stack_base = 0;
+  t->user_stack_base = 0;
+  t->user_stack_pages = 0;
+  t->stack_pointer = 0;
 
-  *t = (Thread){.status = FREE};
+  // Existing kernel threads don't use thread_wait().
+  if (!t->is_user) {
+    *t = (Thread){.status = FREE};
+    return;
+  }
+
+  t->status = EXITED;
+  t->cleanup_done = true;
+
+  Thread *waiter = t->waiter;
+  t->waiter = NULL;
+
+  if (waiter != NULL)
+    wake(waiter);
 }

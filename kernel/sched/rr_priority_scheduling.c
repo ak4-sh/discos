@@ -2,6 +2,7 @@
 #include "drivers/keyboard.h"
 #ifdef RR_SCHEDULING
 #include "common/ringbuffer.h"
+#include "memory/vmm.h"
 #include "rr_priority_scheduling.h"
 #include "scheduling.h"
 #include "threading.h"
@@ -153,52 +154,48 @@ static int get_free_index(RrPriority priority) {
   return -1;
 }
 
-int user_thread_create(ThreadFunction func, ThreadArgs_t *args) {
-  if (func == NULL || args == NULL)
-    return -1;
-  ThreadArgs_t *t_args = args;
-  int idx;
-
-  idx = get_free_index(t_args->priority);
-  if (idx == -1)
-    return idx;
-
-  Thread thread;
-
-  if (init_user_thread(&thread, func, args))
+int user_thread_create(ThreadFunction entry, ThreadArgs_t *args,
+                       uintptr_t exit_addr) {
+  if (entry == NULL || args == NULL)
     return -1;
 
-  thread.rr_priority = t_args->priority;
+  int idx = get_free_index(args->priority);
+  if (idx < 0)
+    return -1;
 
   Thread *threads;
-  RingBuffer *rb;
-  switch (thread.rr_priority) {
+  RingBuffer *queue;
+
+  switch (args->priority) {
   case HIGH:
     threads = high_priority_threads;
-    rb = &high_rb;
+    queue = &high_rb;
     break;
-
   case MEDIUM:
     threads = medium_priority_threads;
-    rb = &medium_rb;
+    queue = &medium_rb;
     break;
   case LOW:
     threads = low_priority_threads;
-    rb = &low_rb;
+    queue = &low_rb;
     break;
   default:
     return -1;
   }
-  threads[idx] = thread;
-  Thread *thread_addr = &threads[idx];
 
-  if (push(rb, &thread_addr)) {
+  Thread *thread = &threads[idx];
 
-    destroy_thread(thread_addr);
+  if (init_user_thread(thread, entry, args, exit_addr))
+    return -1;
+
+  thread->rr_priority = args->priority;
+
+  if (push(queue, &thread)) {
+    destroy_thread(thread);
     return -1;
   }
 
-  return thread.thread_id;
+  return thread->thread_id;
 }
 
 int thread_create(ThreadFunction func, ThreadArgs_t *args) {
@@ -289,5 +286,48 @@ void wake(Thread *t) {
 
   t->status = READY;
 }
+Thread *find_thread_by_id(ThreadID id) {
+  for (int i = 0; i < MAX_THREADS; i++) {
+    if (low_priority_threads[i].thread_id == id &&
+        low_priority_threads[i].status != FREE)
+      return &low_priority_threads[i];
+  }
 
+  for (int i = 0; i < MAX_THREADS; i++) {
+    if (high_priority_threads[i].thread_id == id &&
+        high_priority_threads[i].status != FREE)
+      return &high_priority_threads[i];
+  }
+
+  for (int i = 0; i < MAX_THREADS; i++) {
+    if (medium_priority_threads[i].thread_id == id &&
+        medium_priority_threads[i].status != FREE)
+      return &medium_priority_threads[i];
+  }
+  return NULL;
+}
+
+int thread_wait(ThreadID id) {
+  uint32_t flags = irq_save();
+  Thread *self = current_thread;
+  Thread *target = find_thread_by_id(id);
+
+  if (self == NULL || target == NULL || target == self ||
+      target->wait_claimed) {
+    irq_restore(flags);
+    return -1;
+  }
+
+  target->wait_claimed = true;
+
+  while (!target->cleanup_done) {
+    target->waiter = self;
+    block_curr_thread();
+  }
+
+  *target = (Thread){.status = FREE};
+
+  irq_restore(flags);
+  return 0;
+}
 #endif

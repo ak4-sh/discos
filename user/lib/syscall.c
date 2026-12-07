@@ -16,6 +16,11 @@
 #define SYS_FS_UNLINK 11
 #define SYS_FS_READDIR 12
 #define SYS_FS_CHMOD 13
+#define SYS_THREAD_CREATE 14
+#define SYS_THREAD_WAIT 15
+#define SYS_THREAD_EXIT 16
+
+extern void user_thread_return(void);
 
 static inline int syscall3(uint32_t number, uint32_t arg1, uint32_t arg2,
                            uint32_t arg3) {
@@ -73,4 +78,19 @@ int readdir(int fd, char *addr) {
 
 int chmod(char *p, bool read, bool write) {
   return syscall3(SYS_FS_CHMOD, (uint32_t)(uintptr_t)p, read, write);
+}
+
+int user_thread_wait(int thread_id) {
+  return syscall3(SYS_THREAD_WAIT, thread_id, 0, 0);
+}
+int user_thread_create(void (*entry)(void *), void *arg) {
+  return syscall3(SYS_THREAD_CREATE, (uint32_t)(uintptr_t)entry,
+                  (uint32_t)(uintptr_t)arg,
+                  (uint32_t)(uintptr_t)&user_thread_return);
+}
+
+_Noreturn void user_thread_exit(void) {
+  syscall3(SYS_THREAD_EXIT, 0, 0, 0);
+  for (;;)
+    __asm__ volatile("pause");
 }

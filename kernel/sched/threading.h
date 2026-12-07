@@ -21,6 +21,7 @@ typedef enum {
   TERMINATED,
   WAITING,
   EXPIRED,
+  EXITED,
 } ThreadStatus;
 
 // type alias for thread periodicity
@@ -63,7 +64,10 @@ typedef struct ThreadArgs {
 // constructed with
 // - `remaining_budget`: remaining amount of time before the thread has to be
 // stopped
-typedef struct {
+//
+typedef struct Thread Thread;
+
+typedef struct Thread {
   ThreadID thread_id;
   StackPointer stack_pointer;
   ThreadStatus status;
@@ -80,6 +84,10 @@ typedef struct {
   uint32_t user_stack_base;
   uint32_t user_stack_pages;
   uint32_t user_code_base;
+  ThreadArgs_t args_storage;
+  Thread *waiter;
+  bool cleanup_done;
+  bool wait_claimed;
 } Thread;
 
 /* Returns 1 on success or 0 if the heap is full. */
@@ -96,6 +104,7 @@ bool init_thread(Thread *out, ThreadFunction func, ThreadArgs_t *args);
 void reset_thread_context(Thread *thread);
 int thread_precedes(const Thread *left, const Thread *right);
 void destroy_thread(Thread *t);
-bool init_user_thread(Thread *out, ThreadFunction func, ThreadArgs_t *args);
+bool init_user_thread(Thread *out, ThreadFunction entry,
+                      const ThreadArgs_t *args, uintptr_t user_exit_address);
 
 #endif

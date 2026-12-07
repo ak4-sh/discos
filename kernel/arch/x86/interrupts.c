@@ -22,6 +22,9 @@
 #define SYS_FS_UNLINK 11
 #define SYS_FS_READDIR 12
 #define SYS_FS_CHMOD 13
+#define SYS_THREAD_CREATE 14
+#define SYS_THREAD_WAIT 15
+#define SYS_THREAD_EXIT 16
 
 typedef struct InterruptFrame {
   uint32_t ss, gs, fs, es, ds;
@@ -324,6 +327,26 @@ uintptr_t syscall_handler(InterruptFrame *f) {
     f->eax = sys_chmod(buf, m);
     break;
   }
+  case SYS_THREAD_CREATE: {
+    ThreadFunction entry = (ThreadFunction)(uintptr_t)f->ebx;
+    void *arg = (void *)(uintptr_t)f->ecx;
+    uintptr_t thread_exit_addr = f->edx;
+
+    ThreadArgs_t args = {
+        .args = arg,
+        .priority = MEDIUM,
+    };
+
+    f->eax = (uint32_t)user_thread_create(entry, &args, thread_exit_addr);
+    break;
+  }
+
+  case SYS_THREAD_WAIT:
+    f->eax = (uint32_t)thread_wait((ThreadID)f->ebx);
+    break;
+
+  case SYS_THREAD_EXIT:
+    return dispatch((uintptr_t)f, false, false);
 
   default:
     f->eax = (uint32_t)-1; // 0xFFFFFFFF:
