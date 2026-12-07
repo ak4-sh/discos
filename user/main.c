@@ -1,4 +1,5 @@
 #include "lib/syscall.h"
+#include "test_file.h"
 
 void user_main(void) {
   console_write("DISCOS> ", 8);
@@ -8,5 +9,9 @@ void user_main(void) {
 
     if (c >= 0)
       console_putchar((char)c);
+
+    if (c == 't') {
+      ramdisk_tests_start();
+    }
   }
 }

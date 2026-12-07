@@ -5,6 +5,7 @@ ENTRY(_start)
 SECTIONS
 {
     . = 0x40000000;
+    user_image_start = .;
 
     .text : {
         *(.text.start)
@@ -19,8 +20,13 @@ SECTIONS
         *(.data .data.*)
     }
 
-    .bss : {
+    .bss ALIGN(4096) (NOLOAD) : {
+        user_bss_start = .;
         *(COMMON)
         *(.bss .bss.*)
+        user_bss_end = .;
     }
+
+    . = ALIGN(4096);
+    user_image_end = .;
 }
