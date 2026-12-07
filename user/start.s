@@ -11,3 +11,12 @@ _start:
 1:
     pause
     jmp 1b
+
+
+.global user_thread_return
+user_thread_return:
+    movl $16, %eax 
+    int $0x31
+1:
+    pause
+    jmp 1b
