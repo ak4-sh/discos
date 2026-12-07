@@ -423,3 +423,147 @@ bool vmm_free(uint32_t virt_addr, uint32_t n) {
   irq_restore(f);
   return false;
 }
+
+/* Reserve an exact virtual range. Interrupts must be disabled.
+ * Returns true on failure.
+ */
+static bool virt_range_alloc_at(uint32_t *head, uint32_t start,
+                                uint32_t pages) {
+  uint32_t previous = VMM_NIL;
+
+  for (uint32_t current = *head; current != VMM_NIL;
+       previous = current, current = node_pool[current].next) {
+    VmmNode *node = &node_pool[current];
+
+    if (start < node->start)
+      return true;
+
+    uint32_t before = start - node->start;
+
+    if (before >= node->length)
+      continue;
+
+    if (pages > node->length - before)
+      return true;
+
+    uint32_t after = node->length - before - pages;
+
+    if (before == 0 && after == 0) {
+      /* Consume the whole node. */
+      if (previous == VMM_NIL)
+        *head = node->next;
+      else
+        node_pool[previous].next = node->next;
+
+      return_node(current);
+    } else if (before == 0) {
+      /* Consume the beginning. */
+      node->start += pages;
+      node->length = after;
+    } else if (after == 0) {
+      /* Consume the end. */
+      node->length = before;
+    } else {
+      /* Split around the allocated range. */
+      uint32_t right = acquire_node();
+      if (right == VMM_NIL)
+        return true;
+
+      node_pool[right] = (VmmNode){
+          .start = start + pages,
+          .length = after,
+          .next = node->next,
+      };
+
+      node->length = before;
+      node->next = right;
+    }
+
+    return false;
+  }
+
+  return true;
+}
+
+bool vmm_alloc_at(uint32_t address, uint32_t pages, uint32_t flags) {
+  if ((address & 0xFFFu) != 0 || pages == 0)
+    return true;
+
+  if (flags & ~(PAGE_WRITABLE | PAGE_USER))
+    return true;
+
+  uint32_t start = address >> 12;
+  uint32_t limit;
+  uint32_t *head;
+
+  if (flags & PAGE_USER) {
+    if (address < USER_BASE)
+      return true;
+
+    head = &user_free_head;
+    limit = 1u << 20;
+  } else {
+    if (address < EIGHT_MEGS || address >= USER_BASE)
+      return true;
+
+    head = &kernel_free_head;
+    limit = USER_BASE >> 12;
+  }
+
+  /* Check bounds without overflowing address + pages * 4096. */
+  if (pages > limit - start)
+    return true;
+
+  uint32_t saved_flags = irq_save();
+
+  if (virt_range_alloc_at(head, start, pages)) {
+    irq_restore(saved_flags);
+    return true;
+  }
+
+  uint32_t mapped = 0;
+
+  while (mapped < pages) {
+    uint32_t physical;
+
+    if (acquire_frame(&physical))
+      goto rollback;
+
+    uint32_t raw = physical | PAGE_PRESENT | PAGE_WRITABLE;
+    boot_page_tables[1][1023] = (PageTableEntry){
+        .low = (uint16_t)raw,
+        .high = (uint16_t)(raw >> 16),
+    };
+
+    __asm__ volatile("invlpg (%0)" : : "r"(scratch_virt_addr) : "memory");
+
+    mem_zero((void *)scratch_virt_addr, 4096);
+
+    uint32_t virtual_address = (start + mapped) << 12;
+
+    if (map_page_locked(&boot_space, virtual_address, physical, flags)) {
+      free_frame(physical);
+      goto rollback;
+    }
+
+    __asm__ volatile("invlpg (%0)" : : "r"(virtual_address) : "memory");
+    mapped++;
+  }
+
+  irq_restore(saved_flags);
+  return false;
+
+rollback:
+  while (mapped > 0) {
+    mapped--;
+    uint32_t physical;
+
+    if (!unmap_page_locked(&boot_space, (start + mapped) << 12, &physical))
+      free_frame(physical);
+  }
+
+  (void)virt_range_free(head, start, pages);
+
+  irq_restore(saved_flags);
+  return true;
+}

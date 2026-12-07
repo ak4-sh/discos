@@ -57,4 +57,6 @@ static inline void irq_restore(uint32_t f) {
   if (f & (1u << 9))
     __asm__ volatile("sti" ::: "memory");
 }
+
+bool vmm_alloc_at(uint32_t address, uint32_t pages, uint32_t flags);
 #endif
