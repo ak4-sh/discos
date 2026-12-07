@@ -20,10 +20,10 @@
 
 #include "test_file.h"
 #include "arch/x86/interrupts.h"
-#include "sched/scheduling.h"
-#include "fs/syscalls.h"
 #include "common/utils.h"
+#include "fs/syscalls.h"
 #include "memory/vmm.h"
+#include "sched/scheduling.h"
 #include <stddef.h>
 #include <stdint.h>
 
