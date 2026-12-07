@@ -6,11 +6,12 @@
 #include "sched/threading.h"
 #include <stdbool.h>
 
-#define RELEASE 0xF0
 #define EXTENDED 0xE0
-#define R_SHIFT 0x59
-#define CAPSLOCK 0x58
-#define L_SHIFT 0x12
+#define L_SHIFT 0x2A
+#define R_SHIFT 0x36
+#define CAPSLOCK 0x3A
+
+#define EXTENDED 0xE0
 
 typedef struct Keyboard {
   bool l_shift;
@@ -18,8 +19,7 @@ typedef struct Keyboard {
   bool caps;
   bool caps_lock;
   bool caps_down;
-  bool release_pending; // Received 0xF0
-  bool extended;        // Received 0xE0
+  bool extended; // Received 0xE0
 } Keyboard;
 
 uint8_t scancodes[129];
@@ -33,36 +33,29 @@ static Thread *wait_storage[MAX_THREADS + 1];
 static RingBuffer keyboard_waiters;
 
 static const char lookup_table[128] = {
-    [0x0D] = '\t',   [0x0E] = '`',
+    [0x01] = '\x1B', [0x02] = '1', [0x03] = '2',  [0x04] = '3',  [0x05] = '4',
+    [0x06] = '5',    [0x07] = '6', [0x08] = '7',  [0x09] = '8',  [0x0A] = '9',
+    [0x0B] = '0',    [0x0C] = '-', [0x0D] = '=',  [0x0E] = '\b', [0x0F] = '\t',
 
-    [0x15] = 'q',    [0x16] = '1',  [0x1A] = 'z', [0x1B] = 's',
-    [0x1C] = 'a',    [0x1D] = 'w',  [0x1E] = '2',
+    [0x10] = 'q',    [0x11] = 'w', [0x12] = 'e',  [0x13] = 'r',  [0x14] = 't',
+    [0x15] = 'y',    [0x16] = 'u', [0x17] = 'i',  [0x18] = 'o',  [0x19] = 'p',
+    [0x1A] = '[',    [0x1B] = ']', [0x1C] = '\n',
 
-    [0x21] = 'c',    [0x22] = 'x',  [0x23] = 'd', [0x24] = 'e',
-    [0x25] = '4',    [0x26] = '3',  [0x29] = ' ', [0x2A] = 'v',
-    [0x2B] = 'f',    [0x2C] = 't',  [0x2D] = 'r', [0x2E] = '5',
+    [0x1E] = 'a',    [0x1F] = 's', [0x20] = 'd',  [0x21] = 'f',  [0x22] = 'g',
+    [0x23] = 'h',    [0x24] = 'j', [0x25] = 'k',  [0x26] = 'l',  [0x27] = ';',
+    [0x28] = '\'',   [0x29] = '`', [0x2B] = '\\',
 
-    [0x31] = 'n',    [0x32] = 'b',  [0x33] = 'h', [0x34] = 'g',
-    [0x35] = 'y',    [0x36] = '6',  [0x3A] = 'm', [0x3B] = 'j',
-    [0x3C] = 'u',    [0x3D] = '7',  [0x3E] = '8',
-
-    [0x41] = ',',    [0x42] = 'k',  [0x43] = 'i', [0x44] = 'o',
-    [0x45] = '0',    [0x46] = '9',  [0x49] = '.', [0x4A] = '/',
-    [0x4B] = 'l',    [0x4C] = ';',  [0x4D] = 'p', [0x4E] = '-',
-
-    [0x52] = '\'',   [0x54] = '[',  [0x55] = '=', [0x5A] = '\n',
-    [0x5B] = ']',    [0x5D] = '\\',
-
-    [0x66] = '\b',
-    [0x76] = '\x1B', // Escape
+    [0x2C] = 'z',    [0x2D] = 'x', [0x2E] = 'c',  [0x2F] = 'v',  [0x30] = 'b',
+    [0x31] = 'n',    [0x32] = 'm', [0x33] = ',',  [0x34] = '.',  [0x35] = '/',
+    [0x39] = ' ',
 };
 
 static const char shifted_symbols[128] = {
-    [0x0E] = '~', [0x16] = '!', [0x1E] = '@', [0x25] = '$', [0x26] = '#',
-    [0x2E] = '%', [0x36] = '^', [0x3D] = '&', [0x3E] = '*', [0x41] = '<',
-    [0x45] = ')', [0x46] = '(', [0x49] = '>', [0x4A] = '?', [0x4C] = ':',
-    [0x4E] = '_', [0x52] = '"', [0x54] = '{', [0x55] = '+', [0x5B] = '}',
-    [0x5D] = '|',
+    [0x02] = '!', [0x03] = '@', [0x04] = '#', [0x05] = '$', [0x06] = '%',
+    [0x07] = '^', [0x08] = '&', [0x09] = '*', [0x0A] = '(', [0x0B] = ')',
+    [0x0C] = '_', [0x0D] = '+', [0x1A] = '{', [0x1B] = '}', [0x27] = ':',
+    [0x28] = '"', [0x29] = '~', [0x2B] = '|', [0x33] = '<', [0x34] = '>',
+    [0x35] = '?',
 };
 
 bool add_to_waitqueue(Thread *t) { return push(&keyboard_waiters, &t); }
@@ -104,20 +97,16 @@ void eat_input_queue(RingBuffer *b) {
     if (pop(&irq1_buf, &code))
       return;
 
-    if (code == RELEASE) {
-      kb.release_pending = true;
-      continue;
-    }
-
     if (code == EXTENDED) {
       kb.extended = true;
       continue;
     }
 
-    released = kb.release_pending;
     extended = kb.extended;
-    kb.release_pending = false;
     kb.extended = false;
+
+    released = (code & 0x80u) != 0;
+    code &= 0x7Fu;
 
     if (code == L_SHIFT && !extended) {
       kb.l_shift = !released;
