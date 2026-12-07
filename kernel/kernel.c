@@ -11,6 +11,7 @@
 #ifdef RAMDISK_TEST
 #include "test_file.h"
 #endif
+#include "user_img_metadata.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -207,17 +208,32 @@ void kernel_main(uint32_t magic, uint32_t boot_info_address) {
 
   filesystem_init(t);
   set_cursor((2) * WIDTH);
-  print("File system initialised successfully", 7);
+  print("File system initialised successfully\n", 7);
   screen_copy();
-#ifdef RAMDISK_TEST
-  ramdisk_tests_start();
-#else
   static ThreadArgs_t user_args = {
       .priority = MEDIUM,
       .metadata = {.cost = 100, .period = 1000},
   };
 
-  if (user_thread_create(unused_user_func, &user_args) < 0)
+  if (vmm_alloc_at(USER_IMAGE_BASE, USER_IMAGE_PAGES,
+                   PAGE_USER | PAGE_WRITABLE))
+    fatal("failed to allocate user image");
+
+  extern const unsigned char user_image_blob_start[];
+  extern const unsigned char user_image_blob_end[];
+
+  size_t bytes =
+      (uintptr_t)user_image_blob_end - (uintptr_t)user_image_blob_start;
+
+  if (bytes > USER_IMAGE_SIZE)
+    fatal("user binary exceeds image allocation");
+
+  unsigned char *destination = (unsigned char *)(uintptr_t)USER_IMAGE_BASE;
+
+  for (size_t i = 0; i < bytes; ++i)
+    destination[i] = user_image_blob_start[i];
+
+  if (user_thread_create((ThreadFunction)(uintptr_t)USER_ENTRY, &user_args,
+                         USER_THREAD_RETURN) < 0)
     fatal("failed to create user thread");
-#endif
 }

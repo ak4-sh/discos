@@ -8,6 +8,7 @@ else
 CC = clang --target=i386-unknown-none-elf
 endif
 LD = $(CROSS_COMPILE)ld
+OBJCOPY = $(CROSS_COMPILE)objcopy
 
 CPPFLAGS += -Ikernel
 
@@ -38,7 +39,7 @@ SOURCES = kernel/arch/x86/memos_2 kernel/kernel \
           kernel/memory/paging $(SCHEDULER_SOURCE) \
           kernel/memory/pmm kernel/memory/vmm \
           kernel/memory/kernel_allocator kernel/fs/filesystem \
-          kernel/fs/syscalls kernel/drivers/keyboard
+          kernel/fs/syscalls kernel/drivers/keyboard kernel/user_img
 ifeq ($(FS_TEST),1)
 ifneq ($(SCHEDULER),rr)
 $(error The RAM disk thread tests require SCHEDULER=rr)
@@ -102,6 +103,7 @@ USER_OBJECTS += $(USER_BUILD_DIR)/start.o
 
 .PHONY: user
 user: $(USER_BUILD_DIR)/shell.elf
+$(BUILD_DIR)/kernel/user_img.o: $(USER_BUILD_DIR)/shell.bin
 
 $(USER_BUILD_DIR)/shell.elf: $(USER_OBJECTS) user/linker.ld
 	$(LD) -m elf_i386 -T user/linker.ld --build-id=none \
@@ -114,5 +116,8 @@ $(USER_BUILD_DIR)/%.o: user/%.c
 $(USER_BUILD_DIR)/%.o: user/%.s
 	mkdir -p $(@D)
 	$(AS) $(ASFLAGS) -o $@ $<
+
+$(USER_BUILD_DIR)/shell.bin: $(USER_BUILD_DIR)/shell.elf
+	$(OBJCOPY) -O binary $< $@
 
 -include $(USER_OBJECTS:.o=.d)
