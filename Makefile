@@ -93,3 +93,26 @@ test: test-kernel
 	python3 tests/run_ramdisk.py "$(QEMU)" kernel-test.elf
 
 -include $(OBJECTS:.o=.d)
+
+
+USER_BUILD_DIR = build/user
+USER_SOURCES = user/main.c user/lib/syscall.c
+USER_OBJECTS = $(patsubst user/%.c,$(USER_BUILD_DIR)/%.o,$(USER_SOURCES))
+USER_OBJECTS += $(USER_BUILD_DIR)/start.o
+
+.PHONY: user
+user: $(USER_BUILD_DIR)/shell.elf
+
+$(USER_BUILD_DIR)/shell.elf: $(USER_OBJECTS) user/linker.ld
+	$(LD) -m elf_i386 -T user/linker.ld --build-id=none \
+		-z noexecstack -o $@ $(USER_OBJECTS)
+
+$(USER_BUILD_DIR)/%.o: user/%.c
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) -Iuser -MMD -MP -c $< -o $@
+
+$(USER_BUILD_DIR)/%.o: user/%.s
+	mkdir -p $(@D)
+	$(AS) $(ASFLAGS) -o $@ $<
+
+-include $(USER_OBJECTS:.o=.d)

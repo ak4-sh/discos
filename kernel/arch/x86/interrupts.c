@@ -2,6 +2,7 @@
 #include "common/ringbuffer.h"
 #include "common/utils.h"
 #include "drivers/keyboard.h"
+#include "fs/syscalls.h"
 #include "memory/mem_utils.h"
 #include "sched/scheduling.h"
 #include "sched/threading.h"
@@ -11,6 +12,16 @@
 #define SYS_CONSOLE_READ 1
 #define SYS_CONSOLE_ERR 2
 #define SYS_KEYBR_GETCH 3
+#define SYS_FS_CREAT 4
+#define SYS_FS_MKDIR 5
+#define SYS_FS_OPEN 6
+#define SYS_FS_CLOSE 7
+#define SYS_FS_READ 8
+#define SYS_FS_WRITE 9
+#define SYS_FS_LSEEK 10
+#define SYS_FS_UNLINK 11
+#define SYS_FS_READDIR 12
+#define SYS_FS_CHMOD 13
 
 typedef struct InterruptFrame {
   uint32_t ss, gs, fs, es, ds;
@@ -239,6 +250,78 @@ uintptr_t syscall_handler(InterruptFrame *f) {
 
   case SYS_KEYBR_GETCH: {
     f->eax = (unsigned char)keyboard_read_char();
+    break;
+  }
+
+  case SYS_FS_CREAT: {
+    char *buf = (char *)(uintptr_t)f->ebx;
+    f->eax = sys_creat(buf);
+    break;
+  }
+
+  case SYS_FS_MKDIR: {
+    char *buf = (char *)(uintptr_t)f->ebx;
+    f->eax = sys_mkdir(buf);
+    break;
+  }
+
+  case SYS_FS_OPEN: {
+    char *buf = (char *)(uintptr_t)f->ebx;
+    f->eax = sys_open(buf);
+    break;
+  }
+
+  case SYS_FS_CLOSE: {
+    int fd = f->ebx;
+    f->eax = sys_close(fd);
+    break;
+  }
+
+  case SYS_FS_READ: {
+    int fd = f->ebx;
+    char *buf = (char *)(uintptr_t)f->ecx;
+    int n = f->edx;
+    f->eax = sys_read(fd, buf, n);
+    break;
+  }
+
+  case SYS_FS_WRITE: {
+    int fd = f->ebx;
+    char *buf = (char *)(uintptr_t)f->ecx;
+    int n = f->edx;
+
+    f->eax = sys_write(fd, buf, n);
+    break;
+  }
+
+  case SYS_FS_LSEEK: {
+    int fd = f->ebx;
+    int offset = f->ecx;
+    f->eax = sys_lseek(fd, offset);
+    break;
+  }
+
+  case SYS_FS_UNLINK: {
+    char *buf = (char *)(uintptr_t)f->ebx;
+    f->eax = sys_unlink(buf);
+    break;
+  }
+
+  case SYS_FS_READDIR: {
+    int fd = f->ebx;
+    char *buf = (char *)(uintptr_t)f->ecx;
+    f->eax = sys_readdir(fd, buf);
+    break;
+  }
+
+  case SYS_FS_CHMOD: {
+    char *buf = (char *)(uintptr_t)f->ebx;
+    int r = f->ecx;
+    int w = f->edx;
+    AccessMode m = {.read = r == 1 ? true : false,
+                    .write = w == 1 ? true : false};
+
+    f->eax = sys_chmod(buf, m);
     break;
   }
 

@@ -6,6 +6,16 @@
 #define SYS_CONSOLE_READ 1
 #define SYS_CONSOLE_ERR 2
 #define SYS_KEYBR_GETCH 3
+#define SYS_FS_CREAT 4
+#define SYS_FS_MKDIR 5
+#define SYS_FS_OPEN 6
+#define SYS_FS_CLOSE 7
+#define SYS_FS_READ 8
+#define SYS_FS_WRITE 9
+#define SYS_FS_LSEEK 10
+#define SYS_FS_UNLINK 11
+#define SYS_FS_READDIR 12
+#define SYS_FS_CHMOD 13
 
 static inline int syscall3(uint32_t number, uint32_t arg1, uint32_t arg2,
                            uint32_t arg3) {
@@ -26,3 +36,41 @@ int console_write(const char *b, uint32_t l) {
 int console_putchar(char c) { return console_write(&c, 1); }
 
 int keyboard_getchar(void) { return syscall3(SYS_KEYBR_GETCH, 0, 0, 0); }
+
+int create(char *p) {
+  return syscall3(SYS_FS_CREAT, (uint32_t)(uintptr_t)p, 0, 0);
+}
+
+int mkdir(char *p) {
+  return syscall3(SYS_FS_MKDIR, (uint32_t)(uintptr_t)p, 0, 0);
+}
+
+int open(char *p) {
+  return syscall3(SYS_FS_OPEN, (uint32_t)(uintptr_t)p, 0, 0);
+}
+
+int close(int fd) { return syscall3(SYS_FS_CLOSE, fd, 0, 0); }
+
+int read(int fd, char *addr, int n) {
+  return syscall3(SYS_FS_READ, fd, (uint32_t)(uintptr_t)addr, (uint32_t)n);
+}
+
+int write(int fd, char *addr, int n) {
+  return syscall3(SYS_FS_WRITE, fd, (uint32_t)(uintptr_t)addr, (uint32_t)n);
+}
+
+int lseek(int fd, int offset) {
+  return syscall3(SYS_FS_LSEEK, (uint32_t)fd, (uint32_t)offset, 0);
+}
+
+int unlink(char *p) {
+  return syscall3(SYS_FS_UNLINK, (uint32_t)(uintptr_t)p, 0, 0);
+}
+
+int readdir(int fd, char *addr) {
+  return syscall3(SYS_FS_READDIR, (uint32_t)fd, (uint32_t)(uintptr_t)addr, 0);
+}
+
+int chmod(char *p, bool read, bool write) {
+  return syscall3(SYS_FS_CHMOD, (uint32_t)(uintptr_t)p, read, write);
+}
