@@ -48,6 +48,26 @@ void outb(uint16_t port, uint8_t val) {
   __asm__ volatile("outb %b0, %w1" : : "a"(val), "Nd"(port) : "memory");
 }
 
+uint16_t inw(uint16_t port) {
+  uint16_t value;
+  __asm__ volatile("inw %w1, %0" : "=a"(value) : "Nd"(port));
+  return value;
+}
+
+void outw(uint16_t port, uint16_t val) {
+  __asm__ volatile("outw %0, %w1" : : "a"(val), "Nd"(port) : "memory");
+}
+
+uint32_t inl(uint16_t port) {
+  uint32_t value;
+  __asm__ volatile("inl %w1, %0" : "=a"(value) : "Nd"(port));
+  return value;
+}
+
+void outl(uint16_t port, uint32_t val) {
+  __asm__ volatile("outl %0, %w1" : : "a"(val), "Nd"(port) : "memory");
+}
+
 unsigned read_key(void) {
   /* Poll set-1 PS/2 scan codes with interrupts disabled. */
   unsigned extended = 0;
