@@ -57,6 +57,7 @@ OBJECTS = $(addprefix $(BUILD_DIR)/,$(addsuffix .o,$(SOURCES)))
 QEMU ?= qemu-system-i386
 MEMORY ?= 1024
 IMAGE ?= memos-2.img
+STORAGE_IMAGE ?= storage.img
 QEMU_FLAGS = -m $(MEMORY) -display cocoa,zoom-to-fit=on
 
 .PHONY: all clean run run-kernel test test-kernel FORCE
@@ -64,11 +65,13 @@ all: $(KERNEL)
 
 # Boot the static exported image independently of the source build.
 run:
-	$(QEMU) $(QEMU_FLAGS) -drive file=$(IMAGE),format=raw -boot c
+	$(QEMU) $(QEMU_FLAGS) -drive file=$(IMAGE),format=raw,if=ide,index=0 \
+		-drive file=$(STORAGE_IMAGE),format=raw,if=ide,index=1 -boot c
 
 # QEMU can load this Multiboot ELF directly to test the current source.
 run-kernel: kernel.elf
-	$(QEMU) $(QEMU_FLAGS) -kernel kernel.elf
+	$(QEMU) $(QEMU_FLAGS) -kernel kernel.elf \
+		-drive file=$(STORAGE_IMAGE),format=raw,if=ide,index=0
 
 $(KERNEL): $(OBJECTS) kernel/arch/x86/linker.ld FORCE
 	$(LD) $(LDFLAGS) -o $@ $(OBJECTS)
