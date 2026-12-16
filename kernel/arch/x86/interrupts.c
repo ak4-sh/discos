@@ -246,8 +246,12 @@ uintptr_t syscall_handler(InterruptFrame *f) {
   case SYS_CONSOLE_ERR: {
     char *buf = (char *)(uintptr_t)f->ebx;
     size_t l = (size_t)f->ecx;
+    char err_prefix[] = "ERR: ";
+    for (size_t i = 0; i < sizeof(err_prefix) - 1; i++) {
+      put_character((uint8_t)err_prefix[i], 12);
+    }
     for (size_t i = 0; i < l; ++i)
-      put_character((uint8_t)buf[i], 11);
+      put_character((uint8_t)buf[i], 7);
 
     screen_copy();
     f->eax = l;
