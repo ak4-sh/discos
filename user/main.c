@@ -2,6 +2,7 @@
 #include "lib/syscall.h"
 #include "lib/utils.h"
 #include "test_file.h"
+#include <limits.h>
 
 static char user_buffer[513];
 static char cwd[MAX_PATHNAME_LEN + 1] = "/";
@@ -22,6 +23,26 @@ static size_t word_len(const char *s) {
   return n;
 }
 
+static size_t build_path(char *path, const char *arg, size_t name_len) {
+  size_t len = 0;
+  if (*arg != '/')
+    len = strnlen(cwd);
+  bool separator = len && cwd[len - 1] != '/';
+  if (len + separator + name_len > MAX_PATHNAME_LEN) {
+    console_write("path too long\n", sizeof("path too long\n") - 1);
+    return 0;
+  }
+
+  for (size_t i = 0; i < len; i++)
+    path[i] = cwd[i];
+  if (separator)
+    path[len++] = '/';
+  for (size_t i = 0; i < name_len; i++)
+    path[len++] = arg[i];
+  path[len] = '\0';
+  return len;
+}
+
 static void shell_mkdir(const char *arg) {
   size_t name_len = word_len(arg);
   if (name_len == 0 || *skip_spaces(arg + name_len)) {
@@ -31,26 +52,106 @@ static void shell_mkdir(const char *arg) {
   }
 
   char path[MAX_PATHNAME_LEN + 1];
-  size_t len = 0;
-  if (*arg != '/') {
-    while (cwd[len]) {
-      path[len] = cwd[len];
-      len++;
-    }
-    if (len && path[len - 1] != '/')
-      path[len++] = '/';
-  }
-
-  if (len + name_len > MAX_PATHNAME_LEN) {
-    console_write("path too long\n", sizeof("path too long\n") - 1);
+  if (!build_path(path, arg, name_len))
     return;
-  }
-  for (size_t i = 0; i < name_len; i++)
-    path[len++] = arg[i];
-  path[len] = '\0';
 
   if (mkdir(path) < 0)
     console_write("mkdir failed\n", sizeof("mkdir failed\n") - 1);
+}
+
+static bool append_line(char *path, char *line, int len) {
+  int fd = open(path);
+  if (fd < 0 && create(path) == 0)
+    fd = open(path);
+  if (fd < 0)
+    return false;
+
+  int written = 0;
+  if (lseek(fd, INT_MAX) >= 0) {
+    while (written < len) {
+      int n = write(fd, line + written, len - written);
+      if (n <= 0)
+        break;
+      written += n;
+    }
+  }
+
+  int result = close(fd);
+  return written == len && result == 0;
+}
+
+static void shell_echo(const char *arg) {
+  const char *op = arg;
+  while (*op && *op != '>')
+    op++;
+
+  size_t len = op - arg;
+  if (!*op) {
+    console_write(arg, len);
+    console_putchar('\n');
+    return;
+  }
+
+  static const char usage[] = "usage: echo [text] [>> file]\n";
+  if (op[1] != '>') {
+    console_write(usage, sizeof(usage) - 1);
+    return;
+  }
+
+  const char *filename = skip_spaces(op + 2);
+  size_t name_len = 0;
+  while (filename[name_len] && !is_space(filename[name_len]) &&
+         filename[name_len] != '>')
+    name_len++;
+  if (!name_len || *skip_spaces(filename + name_len) ||
+      filename[name_len - 1] == '/') {
+    console_write(usage, sizeof(usage) - 1);
+    return;
+  }
+
+  char path[MAX_PATHNAME_LEN + 1];
+  if (!build_path(path, filename, name_len))
+    return;
+
+  while (len > 0 && is_space(arg[len - 1]))
+    len--;
+  char line[sizeof(user_buffer)];
+  for (size_t i = 0; i < len; i++)
+    line[i] = arg[i];
+  line[len++] = '\n';
+
+  if (!append_line(path, line, (int)len))
+    console_write("echo failed\n", sizeof("echo failed\n") - 1);
+}
+
+static void shell_cat(const char *arg) {
+  size_t name_len = word_len(arg);
+  if (name_len == 0 || *skip_spaces(arg + name_len)) {
+    static const char usage[] = "usage: cat <filename>\n";
+    console_write(usage, sizeof(usage) - 1);
+    return;
+  }
+  char path[MAX_PATHNAME_LEN + 1];
+  if (!build_path(path, arg, name_len))
+    return;
+
+  int fd = open(path);
+  if (fd < 0) {
+    console_write("invalid path\n", sizeof("invalid path\n") - 1);
+    return;
+  }
+
+  char out_buf[128];
+  int n;
+  while ((n = read(fd, out_buf, sizeof(out_buf))) > 0)
+    console_write(out_buf, n);
+
+  if (n < 0)
+    console_write("failed to read file\n", sizeof("failed to read file\n") - 1);
+
+  if (close(fd) < 0)
+    console_write("failed to close file\n",
+                  sizeof("failed to close file\n") - 1);
 }
 
 static void shell_touch(const char *arg) {
@@ -62,23 +163,8 @@ static void shell_touch(const char *arg) {
   }
 
   char path[MAX_PATHNAME_LEN + 1];
-  size_t len = 0;
-  if (*arg != '/') {
-    while (cwd[len]) {
-      path[len] = cwd[len];
-      len++;
-    }
-    if (len && path[len - 1] != '/')
-      path[len++] = '/';
-  }
-
-  if (len + name_len > MAX_PATHNAME_LEN) {
-    console_write("path too long\n", sizeof("path too long\n") - 1);
+  if (!build_path(path, arg, name_len))
     return;
-  }
-  for (size_t i = 0; i < name_len; i++)
-    path[len++] = arg[i];
-  path[len] = '\0';
 
   if (create(path) < 0)
     console_write("touch failed\n", sizeof("touch failed\n") - 1);
@@ -93,23 +179,9 @@ static void shell_cd(const char *arg) {
   }
 
   char path[MAX_PATHNAME_LEN + 1];
-  size_t len = 0;
-  if (*arg != '/') {
-    while (cwd[len]) {
-      path[len] = cwd[len];
-      len++;
-    }
-    if (len && path[len - 1] != '/')
-      path[len++] = '/';
-  }
-
-  if (len + name_len > MAX_PATHNAME_LEN) {
-    console_write("path too long\n", sizeof("path too long\n") - 1);
+  size_t len = build_path(path, arg, name_len);
+  if (!len)
     return;
-  }
-  for (size_t i = 0; i < name_len; i++)
-    path[len++] = arg[i];
-  path[len] = '\0';
 
   int fd = open(path);
 
@@ -188,6 +260,16 @@ void user_main(void) {
 
     if (cmd_len == sizeof("touch") - 1 && memcmp(cmd, "touch", cmd_len) == 0) {
       shell_touch(arg);
+      continue;
+    }
+
+    if (cmd_len == sizeof("echo") - 1 && memcmp(cmd, "echo", cmd_len) == 0) {
+      shell_echo(arg);
+      continue;
+    }
+
+    if (cmd_len == sizeof("cat") - 1 && memcmp(cmd, "cat", cmd_len) == 0) {
+      shell_cat(arg);
       continue;
     }
 
