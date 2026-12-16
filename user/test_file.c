@@ -89,7 +89,7 @@ static void line(const char *text) {
 static _Noreturn void finish(bool success) {
   if (!success) {
     failed = true;
-    line("USER RAMDISK TESTS FAILED");
+    line("USER RAMDISK TESTS FAILED\n");
   }
   user_thread_exit();
 }
