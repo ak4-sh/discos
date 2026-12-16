@@ -53,6 +53,53 @@ static void shell_mkdir(const char *arg) {
     console_write("mkdir failed\n", sizeof("mkdir failed\n") - 1);
 }
 
+static void shell_cd(const char *arg) {
+  size_t name_len = word_len(arg);
+  if (name_len == 0 || *skip_spaces(arg + name_len)) {
+    static const char usage[] = "usage: cd <directory>\n";
+    console_write(usage, sizeof(usage) - 1);
+    return;
+  }
+
+  char path[MAX_PATHNAME_LEN + 1];
+  size_t len = 0;
+  if (*arg != '/') {
+    while (cwd[len]) {
+      path[len] = cwd[len];
+      len++;
+    }
+    if (len && path[len - 1] != '/')
+      path[len++] = '/';
+  }
+
+  if (len + name_len > MAX_PATHNAME_LEN) {
+    console_write("path too long\n", sizeof("path too long\n") - 1);
+    return;
+  }
+  for (size_t i = 0; i < name_len; i++)
+    path[len++] = arg[i];
+  path[len] = '\0';
+
+  int fd = open(path);
+
+  if (fd < 0) {
+    console_write("cd failed\n", sizeof("cd failed\n") - 1);
+    return;
+  }
+
+  if (rewind_dir(fd) < 0) {
+    close(fd);
+    console_write("not a directory\n", sizeof("not a directory\n") - 1);
+    return;
+  }
+
+  close(curr_dir_fd);
+  curr_dir_fd = fd;
+
+  for (size_t i = 0; i <= len; i++)
+    cwd[i] = path[i];
+}
+
 static void run_tests(void *arg) {
   (void)arg;
   ramdisk_tests_start();
@@ -100,6 +147,11 @@ void user_main(void) {
 
     if (cmd_len == sizeof("mkdir") - 1 && memcmp(cmd, "mkdir", cmd_len) == 0) {
       shell_mkdir(arg);
+      continue;
+    }
+
+    if (cmd_len == sizeof("cd") - 1 && memcmp(cmd, "cd", cmd_len) == 0) {
+      shell_cd(arg);
       continue;
     }
 
