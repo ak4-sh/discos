@@ -58,7 +58,7 @@ QEMU ?= qemu-system-i386
 MEMORY ?= 1024
 IMAGE ?= memos-2.img
 STORAGE_IMAGE ?= storage.img
-QEMU_FLAGS = -m $(MEMORY) -display cocoa,zoom-to-fit=on
+QEMU_FLAGS = -m $(MEMORY) -display cocoa,zoom-to-fit=on,show-cursor=on
 
 .PHONY: all clean run run-kernel test test-kernel FORCE
 all: $(KERNEL)
@@ -100,7 +100,7 @@ test: test-kernel
 
 
 USER_BUILD_DIR = build/user
-USER_SOURCES = user/main.c user/lib/syscall.c user/test_file.c
+USER_SOURCES = user/main.c user/lib/syscall.c user/test_file.c user/lib/ringbuffer.c
 USER_OBJECTS = $(patsubst user/%.c,$(USER_BUILD_DIR)/%.o,$(USER_SOURCES))
 USER_OBJECTS += $(USER_BUILD_DIR)/start.o
 
