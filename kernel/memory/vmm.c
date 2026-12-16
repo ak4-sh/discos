@@ -7,8 +7,10 @@
 
 static _Alignas(4096) PageDirectoryEntry page_directory[1024];
 static _Alignas(4096) PageTableEntry boot_page_tables[2][1024];
-static const uint32_t USER_BASE = 0x40000000u;
-const uintptr_t scratch_virt_addr = 0x007FF000u;
+static const uint32_t USER_BASE =
+    0x40000000u; // our loaded user img also
+                 // assumes to be loaded at this (virt)addr
+const uintptr_t scratch_virt_addr = 0x007FF000u; // scratch PTE entry
 //  1024 is our max pool
 #define MAX_NODES (1u << 10)
 #define VMM_NIL UINT32_MAX
@@ -31,6 +33,9 @@ static inline void mem_zero(void *dst, uint32_t bytes) {
                    : "memory");
 }
 
+/*
+ * @brief acquire a node from the node pool.
+ * */
 static uint32_t acquire_node(void) {
   uint32_t node_idx = spare_head;
   if (node_idx != VMM_NIL)
@@ -38,11 +43,24 @@ static uint32_t acquire_node(void) {
   return node_idx;
 }
 
+/*
+ * @brief return a node to the node pool
+ * */
 static void return_node(uint32_t node_idx) {
   node_pool[node_idx].next = spare_head;
   spare_head = node_idx;
 }
 
+/*
+ * @brief initialise virutal memory ranges
+ *
+ *
+ * We identity map the first 8 MiB of memory.
+ *
+ *
+ * After that, the lower 1 GiB is reserved for the kernel
+ * and the upper 3 GiB is reserved for userspace
+ * */
 static void virt_range_init(void) {
   for (uint32_t node_idx = 0; node_idx < MAX_NODES; node_idx++) {
     if (node_idx + 1 < MAX_NODES)
@@ -207,6 +225,29 @@ static bool virt_range_free(uint32_t *head, uint32_t starting_page,
 
 AddressSpace *vmm_kernel_space(void) { return &boot_space; }
 
+/**
+ * @brief Map a virtual page to a physical frame in the
+ * specified address space with the given flags.
+ *
+ * If the required page table does not exist, acquire a
+ * physical frame for it from the PMM.
+ *
+ * Map the page table's physical frame at our scratch
+ * virtual address and invalidate the corresponding TLB
+ * entry using invlpg.
+ *
+ * If the page table is new, zero-initialize its entries
+ * and populate the corresponding page directory entry.
+ *
+ * Finally, populate the target PTE with the supplied
+ * physical address and flags, setting the present bit.
+ *
+ * @warning Interrupts must be disabled by the caller because
+ * the scratch mapping is shared.
+ *
+ * @return false on success, true if frame allocation fails
+ * or the requested virtual page is already mapped.
+ */
 static bool map_page_locked(AddressSpace *space, uint32_t virt_addr,
                             uint32_t physical_addr, uint32_t flags) {
   uint32_t page_dir_idx = virt_addr >> 22;
@@ -260,6 +301,26 @@ static bool map_page_locked(AddressSpace *space, uint32_t virt_addr,
   return false;
 }
 
+/**
+ * @brief Unmap a virtual page in the specified address space
+ * and return the physical address of its backing frame.
+ *
+ *
+ * @note The physical frame and page table are not freed.
+ * The caller is responsible for releasing the physical
+ * frame if required.
+ *
+ * @pre Interrupts must be disabled by the caller because
+ * the scratch mapping is shared.
+ *
+ * @param[in] space Address space containing the mapping.
+ * @param[in] virt_addr Virtual address to be unmapped.
+ * @param[out] physical_addr Physical address of the
+ * previously mapped frame.
+ *
+ * @return false on success, true if the corresponding
+ * page directory entry or page table entry is not present.
+ */
 static bool unmap_page_locked(AddressSpace *space, uint32_t virt_addr,
                               uint32_t *physical_addr) {
   uint32_t dir_idx = virt_addr >> 22;

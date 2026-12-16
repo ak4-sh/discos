@@ -184,6 +184,7 @@ void init_gdt(GdtEntry entries[6], uint32_t stack_top) {
   entries[1] = kernel_code;
   entries[2] = kernel_data_and_stack;
 
+  // user code
   entries[3] = (GdtEntry){
       .limit_low = 0xFFFF,
       .base_low = 0,
@@ -193,6 +194,7 @@ void init_gdt(GdtEntry entries[6], uint32_t stack_top) {
       .base_high = 0,
   };
 
+  // user data
   entries[4] = (GdtEntry){
       .limit_low = 0xFFFF,
       .base_low = 0,
@@ -210,6 +212,7 @@ void init_gdt(GdtEntry entries[6], uint32_t stack_top) {
   uint32_t base = (uint32_t)(uintptr_t)&tss;
   uint32_t limit = sizeof(tss) - 1;
 
+  // tss
   entries[5] = (GdtEntry){
       .limit_low = (uint16_t)limit,
       .base_low = (uint16_t)base,
@@ -220,4 +223,8 @@ void init_gdt(GdtEntry entries[6], uint32_t stack_top) {
   };
 }
 
+/*
+ * @brief set TSS esp0 field to given stack top during
+ * privilege transitions
+ * */
 void tss_set_kernel_stack(uint32_t stack_top) { tss.esp0 = stack_top; }
