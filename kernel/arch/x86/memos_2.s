@@ -319,9 +319,8 @@ irq1_stub:
 .type block_intr_stub, @function
 .extern block_intr_handler
 
-# Routine called when we fire a custom
-# interrupt when a task finishes before
-# its scheduled deadline
+# Called when a task wants to block 
+# on a certain resource
 block_intr_stub:
     pushal
     pushl %ds

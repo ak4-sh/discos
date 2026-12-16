@@ -76,13 +76,13 @@ typedef struct Thread {
   uint64_t next_release_tick;
   StackPointer original_stack_top;
   uint64_t remaining_budget;
-  RrPriority rr_priority;
+  RrPriority rr_priority; ///< assigned priority for RR scheduling
   bool is_background_task;
-  uint32_t stack_base;
-  FdTable *fdt;
+  uint32_t stack_base; ///< addr of base of the stack
+  FdTable *fdt; ///< pointer to file descriptor table associated with thread
   bool is_user;
-  uint32_t user_stack_base;
-  uint32_t user_stack_pages;
+  uint32_t user_stack_base;  ///< addr of base of user stack
+  uint32_t user_stack_pages; ///< num of pages assigned to the user
   uint32_t user_code_base;
   ThreadArgs_t args_storage;
   Thread *waiter;
