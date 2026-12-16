@@ -51,12 +51,17 @@ static void shell_mkdir(const char *arg) {
     return;
   }
 
+  if (name_len > 14) {
+    console_err("pathname too long\n", sizeof("pathname too long\n") - 1);
+    return;
+  }
+
   char path[MAX_PATHNAME_LEN + 1];
   if (!build_path(path, arg, name_len))
     return;
 
   if (mkdir(path) < 0)
-    console_write("mkdir failed\n", sizeof("mkdir failed\n") - 1);
+    console_err("mkdir failed\n", sizeof("mkdir failed\n") - 1);
 }
 
 static bool append_line(char *path, char *line, int len) {
@@ -121,7 +126,7 @@ static void shell_echo(const char *arg) {
   line[len++] = '\n';
 
   if (!append_line(path, line, (int)len))
-    console_write("echo failed\n", sizeof("echo failed\n") - 1);
+    console_err("echo failed\n", sizeof("echo failed\n") - 1);
 }
 
 static void shell_cat(const char *arg) {
@@ -137,7 +142,7 @@ static void shell_cat(const char *arg) {
 
   int fd = open(path);
   if (fd < 0) {
-    console_write("invalid path\n", sizeof("invalid path\n") - 1);
+    console_err("invalid path\n", sizeof("invalid path\n") - 1);
     return;
   }
 
@@ -147,11 +152,10 @@ static void shell_cat(const char *arg) {
     console_write(out_buf, n);
 
   if (n < 0)
-    console_write("failed to read file\n", sizeof("failed to read file\n") - 1);
+    console_err("failed to read file\n", sizeof("failed to read file\n") - 1);
 
   if (close(fd) < 0)
-    console_write("failed to close file\n",
-                  sizeof("failed to close file\n") - 1);
+    console_err("failed to close file\n", sizeof("failed to close file\n") - 1);
 }
 
 static void shell_touch(const char *arg) {
@@ -167,7 +171,7 @@ static void shell_touch(const char *arg) {
     return;
 
   if (create(path) < 0)
-    console_write("touch failed\n", sizeof("touch failed\n") - 1);
+    console_err("touch failed\n", sizeof("touch failed\n") - 1);
 }
 
 static void shell_cd(const char *arg) {
@@ -186,13 +190,13 @@ static void shell_cd(const char *arg) {
   int fd = open(path);
 
   if (fd < 0) {
-    console_write("cd failed\n", sizeof("cd failed\n") - 1);
+    console_err("cd failed\n", sizeof("cd failed\n") - 1);
     return;
   }
 
   if (rewind_dir(fd) < 0) {
     close(fd);
-    console_write("not a directory\n", sizeof("not a directory\n") - 1);
+    console_err("not a directory\n", sizeof("not a directory\n") - 1);
     return;
   }
 
@@ -213,7 +217,7 @@ void user_main(void) {
   if (curr_dir_fd < 0) {
     char *msg = "failed to open root dir";
     size_t msg_len = sizeof(*msg);
-    console_write(msg, msg_len);
+    console_err(msg, msg_len);
   }
   for (;;) {
     size_t len = 0;
