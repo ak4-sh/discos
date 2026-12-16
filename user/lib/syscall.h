@@ -21,5 +21,6 @@ int user_thread_wait(int thread_id);
 int user_thread_create(void (*entry)(void *), void *arg);
 _Noreturn void user_thread_exit(void);
 void cls(void);
-
+void ls(int fd);
+int rewind_dir(int fd);
 #endif

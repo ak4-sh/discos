@@ -1,16 +1,56 @@
 #include "lib/ringbuffer.h"
 #include "lib/syscall.h"
+#include "lib/utils.h"
 #include "test_file.h"
 
 static char user_buffer[513];
+static char cwd[MAX_PATHNAME_LEN + 1] = "/";
+static int curr_dir_fd;
 
-static inline int memcmp(const void *dst, const void *src, size_t n) {
-  const uint8_t *p = dst, *q = src;
-  if (n == 0)
-    return 0;
+static bool is_space(char c) { return c == ' ' || c == '\t'; }
 
-  __asm__ volatile("repe cmpsb" : "+S"(p), "+D"(q), "+c"(n) : : "memory", "cc");
-  return (int)*(p - 1) - (int)*(q - 1);
+static const char *skip_spaces(const char *s) {
+  while (is_space(*s))
+    s++;
+  return s;
+}
+
+static size_t word_len(const char *s) {
+  size_t n = 0;
+  while (s[n] && !is_space(s[n]))
+    n++;
+  return n;
+}
+
+static void shell_mkdir(const char *arg) {
+  size_t name_len = word_len(arg);
+  if (name_len == 0 || *skip_spaces(arg + name_len)) {
+    static const char usage[] = "usage: mkdir <directory>\n";
+    console_write(usage, sizeof(usage) - 1);
+    return;
+  }
+
+  char path[MAX_PATHNAME_LEN + 1];
+  size_t len = 0;
+  if (*arg != '/') {
+    while (cwd[len]) {
+      path[len] = cwd[len];
+      len++;
+    }
+    if (len && path[len - 1] != '/')
+      path[len++] = '/';
+  }
+
+  if (len + name_len > MAX_PATHNAME_LEN) {
+    console_write("path too long\n", sizeof("path too long\n") - 1);
+    return;
+  }
+  for (size_t i = 0; i < name_len; i++)
+    path[len++] = arg[i];
+  path[len] = '\0';
+
+  if (mkdir(path) < 0)
+    console_write("mkdir failed\n", sizeof("mkdir failed\n") - 1);
 }
 
 static void run_tests(void *arg) {
@@ -19,7 +59,12 @@ static void run_tests(void *arg) {
 }
 
 void user_main(void) {
-
+  curr_dir_fd = open(cwd);
+  if (curr_dir_fd < 0) {
+    char *msg = "failed to open root dir";
+    size_t msg_len = sizeof(*msg);
+    console_write(msg, msg_len);
+  }
   for (;;) {
     size_t len = 0;
     console_write("DISCOS> ", 8);
@@ -49,15 +94,37 @@ void user_main(void) {
     }
     user_buffer[len] = '\0';
 
-    if (len == sizeof("./test") - 1 &&
-        memcmp(user_buffer, "./test", len) == 0) {
+    const char *cmd = skip_spaces(user_buffer);
+    size_t cmd_len = word_len(cmd);
+    const char *arg = skip_spaces(cmd + cmd_len);
+
+    if (cmd_len == sizeof("mkdir") - 1 && memcmp(cmd, "mkdir", cmd_len) == 0) {
+      shell_mkdir(arg);
+      continue;
+    }
+
+    if (*arg)
+      continue;
+
+    if (cmd_len == sizeof("./test") - 1 &&
+        memcmp(cmd, "./test", cmd_len) == 0) {
       int tid = user_thread_create(run_tests, NULL);
 
       if (tid >= 0)
         user_thread_wait(tid);
     }
 
-    if (len == sizeof("clear") - 1 && memcmp(user_buffer, "clear", len) == 0)
+    if (cmd_len == sizeof("clear") - 1 && memcmp(cmd, "clear", cmd_len) == 0)
       cls();
+
+    if (cmd_len == sizeof("pwd") - 1 && memcmp(cmd, "pwd", cmd_len) == 0) {
+      console_write(cwd, strnlen(cwd));
+      console_putchar('\n');
+    }
+
+    if (cmd_len == sizeof("ls") - 1 && memcmp(cmd, "ls", cmd_len) == 0) {
+      ls(curr_dir_fd);
+      console_putchar('\n');
+    }
   }
 }

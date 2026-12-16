@@ -251,3 +251,32 @@ int sys_file_size(int fd, uint32_t *out_size) {
   irq_restore(f);
   return ret;
 }
+
+int sys_rewind_dir(int fd) {
+  uint32_t f = irq_save();
+  if (fd < 0) {
+    irq_restore(f);
+    return -1;
+  }
+
+  Thread *t = get_curr_running_thread();
+  if (t == NULL) {
+    irq_restore(f);
+    return -1;
+  }
+
+  if (t->fdt == NULL || (size_t)fd >= t->fdt->max_count) {
+    irq_restore(f);
+    return -1;
+  }
+
+  uint32_t file_idx = t->fdt->fds[fd];
+  if (file_idx == FD_RESERVED || file_idx == FD_UNUSED) {
+    irq_restore(f);
+    return -1;
+  }
+
+  int ret = rd_rewind_dir(file_idx);
+  irq_restore(f);
+  return ret;
+}

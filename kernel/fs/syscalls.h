@@ -13,5 +13,6 @@ int sys_lseek(int fd, int offset);
 int sys_unlink(char *p);
 int sys_readdir(int fd, char *addr);
 int sys_chmod(char *p, AccessMode m);
+int sys_rewind_dir(int fd);
 
 #endif

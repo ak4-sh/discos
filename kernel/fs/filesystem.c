@@ -1104,3 +1104,27 @@ int rd_file_size(int open_file_idx, uint32_t *out_size) {
   *out_size = inode->size;
   return 0;
 }
+
+int rd_rewind_dir(int open_file_idx) {
+  if (open_file_idx < 0)
+    return -1;
+
+  if (open_file_idx > UINT32_MAX)
+    return -1;
+
+  uint32_t idx = (uint32_t)open_file_idx;
+
+  if (oft->max_count <= idx)
+    return -1;
+
+  File *file = &oft->files[idx];
+  if (file == NULL || file->i == NULL)
+    return -1;
+
+  Inode *i = file->i;
+  if (memcmp(i->type, INODE_REG, sizeof(INODE_REG)) == 0)
+    return -1;
+
+  file->c = 0;
+  return 0;
+}

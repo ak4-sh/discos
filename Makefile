@@ -100,7 +100,7 @@ test: test-kernel
 
 
 USER_BUILD_DIR = build/user
-USER_SOURCES = user/main.c user/lib/syscall.c user/test_file.c user/lib/ringbuffer.c
+USER_SOURCES = user/main.c user/lib/syscall.c user/test_file.c user/lib/ringbuffer.c user/lib/utils.c
 USER_OBJECTS = $(patsubst user/%.c,$(USER_BUILD_DIR)/%.o,$(USER_SOURCES))
 USER_OBJECTS += $(USER_BUILD_DIR)/start.o
 
