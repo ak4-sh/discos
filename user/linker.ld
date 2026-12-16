@@ -29,4 +29,5 @@ SECTIONS
 
     . = ALIGN(4096);
     user_image_end = .;
+    ASSERT(user_image_end <= 0x40210000, "User image exceeds kernel/user_img_metadata.h reservation")
 }

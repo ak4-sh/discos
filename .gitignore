@@ -1,5 +1,4 @@
 /build/
 /kernel.elf
-/kernel-test.elf
 .DS_Store
 *.img

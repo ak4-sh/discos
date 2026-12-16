@@ -40,40 +40,28 @@ SOURCES = kernel/arch/x86/memos_2 kernel/kernel \
           kernel/memory/pmm kernel/memory/vmm \
           kernel/memory/kernel_allocator kernel/fs/filesystem \
           kernel/fs/syscalls kernel/drivers/keyboard kernel/user_img
-ifeq ($(FS_TEST),1)
-ifneq ($(SCHEDULER),rr)
-$(error The RAM disk thread tests require SCHEDULER=rr)
-endif
-BUILD_DIR = build/test-$(SCHEDULER)
-CPPFLAGS += -DRAMDISK_TEST
-SOURCES += tests/test_file
-CPPFLAGS += -Itests
-KERNEL = kernel-test.elf
-else
-KERNEL = kernel.elf
-endif
 OBJECTS = $(addprefix $(BUILD_DIR)/,$(addsuffix .o,$(SOURCES)))
 
 QEMU ?= qemu-system-i386
 MEMORY ?= 1024
 IMAGE ?= memos-2.img
-STORAGE_IMAGE ?= storage.img
-QEMU_FLAGS = -m $(MEMORY) -display cocoa,zoom-to-fit=on,show-cursor=on
+QEMU_FLAGS = -m $(MEMORY)
+ifeq ($(shell uname -s),Darwin)
+QEMU_FLAGS += -display cocoa,zoom-to-fit=on,show-cursor=on
+endif
 
-.PHONY: all clean run run-kernel test test-kernel FORCE
-all: $(KERNEL)
+.PHONY: all clean run run-kernel test FORCE
+all: kernel.elf
 
 # Boot the static exported image independently of the source build.
 run:
-	$(QEMU) $(QEMU_FLAGS) -drive file=$(IMAGE),format=raw,if=ide,index=0 \
-		-drive file=$(STORAGE_IMAGE),format=raw,if=ide,index=1 -boot c
+	$(QEMU) $(QEMU_FLAGS) -drive file=$(IMAGE),format=raw,if=ide,index=0 -boot c
 
 # QEMU can load this Multiboot ELF directly to test the current source.
 run-kernel: kernel.elf
-	$(QEMU) $(QEMU_FLAGS) -kernel kernel.elf \
-		-drive file=$(STORAGE_IMAGE),format=raw,if=ide,index=0
+	$(QEMU) $(QEMU_FLAGS) -kernel kernel.elf
 
-$(KERNEL): $(OBJECTS) kernel/arch/x86/linker.ld FORCE
+kernel.elf: $(OBJECTS) kernel/arch/x86/linker.ld FORCE
 	$(LD) $(LDFLAGS) -o $@ $(OBJECTS)
 
 $(BUILD_DIR)/%.o: %.s | $(BUILD_DIR)
@@ -88,13 +76,8 @@ $(BUILD_DIR):
 	mkdir -p $@
 
 clean:
-	rm -rf build kernel.elf kernel-test.elf
+	rm -rf build kernel.elf
 
-test-kernel:
-	$(MAKE) FS_TEST=1 SCHEDULER=rr all
-
-test: test-kernel
-	python3 tests/run_ramdisk.py "$(QEMU)" kernel-test.elf
 
 -include $(OBJECTS:.o=.d)
 

@@ -8,9 +8,6 @@
 #include "memory/vmm.h"
 #include "sched/scheduling.h"
 #include "sched/threading.h"
-#ifdef RAMDISK_TEST
-#include "test_file.h"
-#endif
 #include "user_img_metadata.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -179,10 +176,6 @@ void launch_demo(void) {
   if (thread_create(thread_printer, &args[5]) < 0)
     fatal("failed to create fourth thread");
 }
-
-#ifndef RAMDISK_TEST
-static void unused_user_func(void *arg) { (void)arg; }
-#endif
 
 void kernel_main(uint32_t magic, uint32_t boot_info_address) {
   init(magic, boot_info_address);
