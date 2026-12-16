@@ -13,6 +13,11 @@ static inline int memcmp(const void *dst, const void *src, size_t n) {
   return (int)*(p - 1) - (int)*(q - 1);
 }
 
+static void run_tests(void *arg) {
+  (void)arg;
+  ramdisk_tests_start();
+}
+
 void user_main(void) {
 
   for (;;) {
@@ -44,7 +49,15 @@ void user_main(void) {
     }
     user_buffer[len] = '\0';
 
-    if (len == sizeof("./test") - 1 && memcmp(user_buffer, "./test", len) == 0)
-      ramdisk_tests_start();
+    if (len == sizeof("./test") - 1 &&
+        memcmp(user_buffer, "./test", len) == 0) {
+      int tid = user_thread_create(run_tests, NULL);
+
+      if (tid >= 0)
+        user_thread_wait(tid);
+    }
+
+    if (len == sizeof("clear") - 1 && memcmp(user_buffer, "clear", len) == 0)
+      cls();
   }
 }

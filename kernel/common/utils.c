@@ -29,7 +29,12 @@ void set_cursor(unsigned position) { cursor = position; }
 void put_character(uint8_t character, uint8_t color) {
   if (character == '\n')
     cursor = (cursor / WIDTH + 1) * WIDTH;
-  else if (cursor < WIDTH * HEIGHT)
+  else if (character == '\b') {
+    if (cursor > 0 && cursor <= WIDTH * HEIGHT) {
+      cursor--;
+      screen[cursor] = ((uint16_t)color << 8) | ' ';
+    }
+  } else if (cursor < WIDTH * HEIGHT)
     screen[cursor++] = ((uint16_t)color << 8) | character;
 }
 

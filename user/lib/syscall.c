@@ -19,6 +19,7 @@
 #define SYS_THREAD_CREATE 14
 #define SYS_THREAD_WAIT 15
 #define SYS_THREAD_EXIT 16
+#define SYS_CLS 17
 
 extern void user_thread_return(void);
 
@@ -94,3 +95,5 @@ _Noreturn void user_thread_exit(void) {
   for (;;)
     __asm__ volatile("pause");
 }
+
+void cls(void) { syscall3(SYS_CLS, 0, 0, 0); }

@@ -20,5 +20,6 @@ int chmod(char *p, bool read, bool write);
 int user_thread_wait(int thread_id);
 int user_thread_create(void (*entry)(void *), void *arg);
 _Noreturn void user_thread_exit(void);
+void cls(void);
 
 #endif

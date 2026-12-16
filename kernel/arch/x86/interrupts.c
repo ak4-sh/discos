@@ -25,6 +25,7 @@
 #define SYS_THREAD_CREATE 14
 #define SYS_THREAD_WAIT 15
 #define SYS_THREAD_EXIT 16
+#define SYS_CLS 17
 
 typedef struct InterruptFrame {
   uint32_t ss, gs, fs, es, ds;
@@ -347,6 +348,10 @@ uintptr_t syscall_handler(InterruptFrame *f) {
 
   case SYS_THREAD_EXIT:
     return dispatch((uintptr_t)f, false, false);
+
+  case SYS_CLS:
+    clear_screen();
+    break;
 
   default:
     f->eax = (uint32_t)-1; // 0xFFFFFFFF:
