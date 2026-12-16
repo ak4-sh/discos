@@ -848,10 +848,7 @@ int rd_read(int open_file_idx, char *addr, int n) {
   if (open_file_idx < 0 || n < 0)
     return -1;
 
-  if (n == 0)
-    return 0;
-
-  if (addr == NULL)
+  if (addr == NULL && n > 0)
     return -1;
 
   uint32_t to_be_read = (uint32_t)n;
@@ -863,11 +860,11 @@ int rd_read(int open_file_idx, char *addr, int n) {
   File *f = &oft->files[idx];
   Inode *i = f->i;
 
-  if (i == NULL || i->type[0] == 0 ||
+  if (i == NULL || !i->read ||
       memcmp(i->type, INODE_REG, sizeof(INODE_REG)) != 0)
     return -1;
 
-  if (f->c >= i->size)
+  if (n == 0 || f->c >= i->size)
     return 0;
 
   uint32_t rem_bytes = i->size - f->c;
@@ -908,9 +905,6 @@ int rd_write(int open_file_idx, char *addr, int n) {
   if (addr == NULL || n < 0)
     return -1;
 
-  if (n == 0)
-    return 0;
-
   uint32_t to_be_written = (uint32_t)n;
 
   if (oft->max_count <= (uint32_t)open_file_idx || open_file_idx < 0)
@@ -919,8 +913,8 @@ int rd_write(int open_file_idx, char *addr, int n) {
   File *f = &oft->files[open_file_idx];
   Inode *i = f->i;
 
-  if (i == NULL || i->type[0] == 0 ||
-      (memcmp(i->type, INODE_REG, sizeof(INODE_REG)) != 0))
+  if (i == NULL || !i->write ||
+      memcmp(i->type, INODE_REG, sizeof(INODE_REG)) != 0)
     return -1;
 
   uint32_t rem_bytes = to_be_written;
