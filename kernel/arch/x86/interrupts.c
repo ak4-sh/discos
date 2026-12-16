@@ -356,6 +356,7 @@ uintptr_t syscall_handler(InterruptFrame *f) {
 
   case SYS_CLS:
     clear_screen();
+    screen_copy();
     break;
 
   case SYS_REWIND_DIR: {

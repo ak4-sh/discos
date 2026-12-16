@@ -12,12 +12,23 @@ static void update_hardware_cursor(void) {
   outb(0x3D5, (uint8_t)(cursor >> 8));
 }
 
-void screen_copy(void) {
-  volatile uint16_t *vga = (volatile uint16_t *)0xB8000;
-  for (unsigned i = 0; i < WIDTH * HEIGHT; ++i)
-    vga[i] = screen[i];
+void enable_cursor(void) {
+  // Cursor start scanline, clear disable bit
+  outb(0x3D4, 0x0A);
+  outb(0x3D5, 14);
+
+  // Cursor end scanline
+  outb(0x3D4, 0x0B);
+  outb(0x3D5, 15);
 }
 
+void screen_copy(void) {
+  volatile uint16_t *vga = (volatile uint16_t *)0xB8000;
+
+  for (unsigned i = 0; i < WIDTH * HEIGHT; ++i)
+    vga[i] = screen[i];
+  update_hardware_cursor();
+}
 void clear_screen(void) {
   for (unsigned i = 0; i < WIDTH * HEIGHT; ++i)
     screen[i] = 0x0720;

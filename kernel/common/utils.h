@@ -48,4 +48,6 @@ extern int _check_fpu(void);
 extern uint64_t _check_tst(void);
 void print_decimal_colored(uint64_t value, uint8_t color);
 
+void enable_cursor(void);
+
 #endif

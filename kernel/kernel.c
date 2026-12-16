@@ -178,6 +178,8 @@ void launch_demo(void) {
 }
 
 void kernel_main(uint32_t magic, uint32_t boot_info_address) {
+  clear_screen();
+  enable_cursor();
   init(magic, boot_info_address);
   setup_gdt();
   idt_init();
