@@ -1,3 +1,11 @@
+/*
+ * @file
+ * @brief Public API for the kernel allocator
+ *
+ *
+ * @note We pause maskable interrupts during `kmalloc` and `kfree`
+ * */
+
 #ifndef KERNEL_ALLOCATOR_H
 #define KERNEL_ALLOCATOR_H
 

@@ -1,84 +1,61 @@
+/*
+ * @file
+ * @brief Allocator implementation for generic allocations of any size in the
+ * kernel
+ * */
+
 #include "kernel_allocator.h"
 #include "vmm.h"
-/*
- * Initial thoughts.
- *
- * For the kernel malloc, I'm thinking of going with a
- * slab allocator.
- *
- *
- * What I'm thinking is reserving some pages for various cache sizes.
- * This is my tentative breakdown of the size buckets for each cache:
- *
- * - 64 B
- * - 128 B
- * - 256 B
- * - 512 B
- * - 1 KiB
- *
- * Notes for the DISCOS assignment:
- * Since the blocks there are of 512B each, I think this range would work well
- * in general.
- *
- *
- * As far as I understand, a slab cache is a more powerful and amped up
- * version of a segregated free list allocator.
- *
- *
- * I am thinking of keeping something like the following, inspired by going
- * through the old Linux Kernel archives on their legacy slab allocator.
- *
- *
- * When we have a certain sized cache, we can maintain 3 lists:
- *     - Free slabs list
- *     - Partially used slabs list
- *     - Full slabs list
- *
- * Let's say for ease of use, we can also have the cache
- * store a pointer to the next largest sized cache
- *
- *
- * When we initialise a certain sized cache, apparently Linux also initialises
- * a bunch of objects if it's an object type that has been registered.
- *
- *
- * I don't think there's much point in doing this, however we do need to
- * dynamically request for pages depending on the size of the cache.
- *
- * I am thinking, let's limit a single slab to a page. For larger objects, wwe
- * would simply allocate more pages
- *
- *
- * Now, it seems that for larger slabs, i.e. 1/8 of page size (i.e. 512B or
- * above) Linux stores the occupancy etc data directly in a unique list, outside
- * the blocks. And for smaller slabs, Linux stores the data inside the memory
- * blocks itself.
- *
- *
- *
- *
- * */
 
 // magic number for slab: translates to BEEF SLAB
 #define SLAB_MAGIC 0xBEEF51ABu
 // magic number for large allocations: BIG BOIS
 #define LARGE_MAGIC 0xB16B0155u
 
+/*
+ * @brief struct to store the slab buffer associated
+ * with each slab cache along with a slab count
+ * */
 struct SlabList {
   Slab *buf;
   unsigned count;
 };
 
+/*
+ * @brief struct for representing an individual slab cache
+ *
+ * Each slab acache contains a free buffer, a full buffer and
+ * a partially full buffer.
+ *
+ * When attempting to allocate an object to a slab cache, we
+ * prefer to allocate from the partially full buffer first.
+ *
+ * If there are no partially full slabs, then we attempt to
+ * allocate from the free buffer.
+ *
+ * If the free buffer is empty then we grow our slab cache by another page to
+ * accomodate the new data.
+ *
+ * @note I haven't implemented any sort of eviction policy for now, since I
+ * don't really know if it makes sence to implement eviction for sensitive
+ * objects
+ * */
 struct SlabCache {
-  SlabList free_buffer;           // all objects free
-  SlabList partially_full_buffer; // some objects free, prefer to allocate
-                                  // from here initially
-  SlabList full_buffer;           // no free objects
-  unsigned obj_size;
-  unsigned min_slabs; // never shrink below this many slabs
-  unsigned num_slabs; // slabs currently owned (all three lists)
+  SlabList free_buffer;           ///< all objects free
+  SlabList partially_full_buffer; ///< some objects free, prefer to allocate
+                                  ///< from here initially
+  SlabList full_buffer;           ///< no free objects
+  unsigned obj_size;              ///< size of objects being stored in the cache
+  unsigned min_slabs;             ///< never shrink below this many slabs
+  unsigned num_slabs;             ///< slabs currently owned (all three lists)
 };
 
+/*
+ * @brief struct to represent the header
+ * of a free object
+ *
+ * Contains a pointer to the next free object
+ * */
 struct FreeObject {
   FreeObject *next; // lives in the first 4 bytes of a free object
 };
@@ -91,6 +68,13 @@ static const struct {
 
 #define NUM_CACHES (sizeof(cache_config) / sizeof(cache_config[0]))
 
+/*
+ * @brief Struct to store slabs
+ *
+ * Each slab is identified by a magic number, 0xBEEF51ABu,
+ * i.e. BEEFSLAB
+ *
+ * */
 struct Slab {
   uint32_t magic;
   struct Slab *next, *prev; // links in the cache's free/partial/full list
@@ -100,6 +84,13 @@ struct Slab {
   unsigned total_objects;   // objects this slab holds
 };
 
+/*
+ * @brief struct to store large allocations,
+ * i.e. greater than our limit of 1 KiB
+ *
+ * In these cases we directly request pages via the VMM
+ * instead of using the existing slabs
+ * */
 typedef struct {
   uint32_t magic;
   uint32_t npages;
@@ -108,6 +99,7 @@ typedef struct {
 static SlabCache caches[NUM_CACHES];
 static void list_add(SlabList *l, Slab *s);
 static void list_remove(SlabList *l, Slab *s);
+
 /*
  * @brief Grow a cache by a page when called
  *
@@ -147,8 +139,10 @@ static bool grow_cache(SlabCache *cache) {
 }
 
 /*
- * Go through the free list,
- * and free them until we reach max count
+ * @brief Shrink cache via its free list while
+ * maintaining at least `cache->min_slabs` count of pages
+ *
+ * @params[in] cache cache to be shrunk
  * */
 static bool shrink_cache(SlabCache *cache) {
   bool err;
@@ -170,6 +164,15 @@ static bool shrink_cache(SlabCache *cache) {
   return false;
 }
 
+/*
+ * @brief Initialise the slab caches with the initial
+ * amounts as defined in cache_config enum
+ *
+ * Since the caches are 0 initialised at the start,
+ * this function entails calling `grow_cache` until
+ * we obtain required number of pages
+ * to fulfill for our initial config
+ * */
 bool kmalloc_init(void) {
   for (unsigned i = 0; i < NUM_CACHES; i++) {
     caches[i] = (SlabCache){.obj_size = cache_config[i].size,
@@ -183,6 +186,12 @@ bool kmalloc_init(void) {
   return false;
 }
 
+/*
+ * @brief Return pointer to slab cache that is the closest fit
+ * to a given size. Returns NULL if the passed size is too large
+ *
+ * @params[in] size size of item we want to store
+ * */
 static SlabCache *best_fit_cache(size_t size) {
   for (unsigned i = 0; i < NUM_CACHES; i++) {
     if (caches[i].obj_size >= size)
@@ -192,6 +201,12 @@ static SlabCache *best_fit_cache(size_t size) {
   return NULL;
 }
 
+/*
+ * @brief Helper function to remove given `Slab` from the `SlabList`
+ *
+ * @params[in] l `SlabList` to be updated
+ * @params[in] s `Slab` to be removed from `SlabList`
+ * */
 static void list_remove(SlabList *l, Slab *s) {
 
   if (s->prev)
@@ -206,6 +221,12 @@ static void list_remove(SlabList *l, Slab *s) {
   l->count--;
 }
 
+/*
+ * @brief Helper function to add a `Slab` to a `SlabList`
+ *
+ * @params[in] l `SlabList` to be updated
+ * @params[in] s `Slab` to be added to `SlabList`
+ * */
 static void list_add(SlabList *l, Slab *s) {
   s->prev = NULL;
   s->next = l->buf;
@@ -217,6 +238,14 @@ static void list_add(SlabList *l, Slab *s) {
   l->count++;
 }
 
+/*
+ * @brief move s given`Slab` from a source `SlabList` to a destination
+ * `SlabList`
+ *
+ * @params[in] src `SlabList` source
+ * @params[in] dest `SlabList` destination
+ * @param[in] s `Slab` to be moved
+ * */
 static bool slab_move(SlabList *src, SlabList *dest, Slab *s) {
   if (src == NULL || dest == NULL || s == NULL)
     return true;
@@ -226,6 +255,23 @@ static bool slab_move(SlabList *src, SlabList *dest, Slab *s) {
   return false;
 }
 
+/*
+ * @brief generic malloc implementation to be used for allocation in the kernel
+ *
+ * Search for the best fitting cache for the size specified. If no cache fits,
+ * then we request the required number of pages from the VMM directly.
+ *
+ * @note The total size requested from the VMM is the requested size plus the
+ * size of a `LargeHeader` to mark the entry (add 8 bytes to the required size)
+ * and round up to the nearest page
+ *
+ * @note We disable maskable interrupts during `kmalloc` execution and resotre
+ * flags before return
+ *
+ * @params[in] size Size of memory to be allocated
+ *
+ * @warning **DO NOT USE IN USERSPACE**
+ * */
 void *kmalloc(size_t size) {
   uint32_t f = irq_save();
   SlabCache *c = best_fit_cache(size);
@@ -280,6 +326,9 @@ failure_path:
   return NULL;
 }
 
+/*
+ * @brief Generic free implementation to free pointers assigned by `kmalloc`
+ * */
 void kfree(void *ptr) {
   uint32_t f = irq_save();
   if (ptr == NULL)
