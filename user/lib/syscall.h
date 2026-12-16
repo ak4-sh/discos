@@ -23,4 +23,5 @@ _Noreturn void user_thread_exit(void);
 void cls(void);
 void ls(int fd);
 int rewind_dir(int fd);
+int console_err(const char *b, uint32_t l);
 #endif

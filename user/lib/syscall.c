@@ -39,6 +39,10 @@ static inline int syscall3(uint32_t number, uint32_t arg1, uint32_t arg2,
   return result;
 }
 
+int console_err(const char *b, uint32_t l) {
+  return syscall3(SYS_CONSOLE_ERR, (uint32_t)(uintptr_t)b, l, 0);
+}
+
 int console_write(const char *b, uint32_t l) {
   return syscall3(SYS_CONSOLE_WRITE, (uint32_t)(uintptr_t)b, l, 0);
 }
