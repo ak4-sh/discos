@@ -142,7 +142,8 @@ static void pathname(char out[PATH_SIZE], const char *prefix, unsigned index) {
 #endif
 
 #ifdef TEST1
-/* TEST 1: maximum file creation, including the expected failure at /file1023. */
+/* TEST 1: maximum file creation, including the expected failure at /file1023.
+ */
 static void maximum_files(void) {
   char path[PATH_SIZE];
   int fd = OPEN(PATH_PREFIX "/");
