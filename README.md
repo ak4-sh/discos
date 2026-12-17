@@ -2,79 +2,44 @@
 Akash Sivanandan
 
 ## Overview
-MICROS is a kernel with pre-emptive rate monotonic scheduling, with individual
-stacks for each thread. 
+DISCOS is a kernel with a ramdisk filesystem, virtual memory, a userspace, (very rudimentary) user level
+threads and a ramdisk filesystem
 
-### File breakdown
+In the interest of time, and since we have quite a lot of files, I'll be
+presenting an abbreviated overview, instead of going file-by-file. 
 
-1. `kernel.c` 
-Contains the entry point of the C code. We query the GRUB memory map, 
-setup the GDT, the IDT, and then remap the PIC and PIT and enable interrupts.
-For the purpose of easy demoing, we also start 4 threads with different
-periodicity, that each update their tick count when active. 
 
-2. `memos_2.s`
-Sets up the initial CPU state before calling `kernel.c`. `memos_2` also contains
-all the ISR stubs for the reserved 32 interrupts, along with stubs for IRQ 0 and
-our custom software interrupt 48. 
+The submission can be broken down into three main directories:
+1. `kernel/`: this contains the bulk of the implementation, and hence I will
+   dive deeper into it a little below. 
+2. `user/`: Contains a very rudimentary shell, and the port of the provided
+   filesystem tests. 
+3. `tools/`: Contains a small python script to generate Liu-Leyland bounds to a
+   C array to be used during RMS scheduling. 
 
-We also have routines for loading the GDT, setting up the IDT and setting up the
-PIC, checking the TSC, along with checking if FPU is present and setting it up if so. 
 
-3. `generate_lookup_table.py`
-Short python script to generate the Liu Leyland bounds for 0 to 255 tasks in
-advance, so that we don't waste compute in  computing these larege thresholds. 
 
-4. 
-    -  `interrupts.c`
-    Contains constructors for loading IDT, also contains setup code for the PIT and
-    handlers for IRQ 0, ISR 48 and a generic exception handler for other IRQs that
-    acknowledges the PIC. 
-    - `interupts.h`
-    Header file containing function signatures for public methods in
-    `interrupts.c`
+### Detailed breakdown
+The kernel binary consists of 2 main sections:
 
-5. `linker.ld`
-Linker script for packaging our binary. We want to start at 1 MB since the space
-below is often messy and a pain to deal with. We setup multiboot alignment, and
-make sure to discard exception handling frames etc. 
+The kernel itself, and the userspace code binary that we include using `incbin`. Since loading arbitrary binaries would require parsing and interacting with some form of persistent storage along with parsing ELF headers to parse all the other sections, bundling the userspace application into the kernel binary was the best compromise I could find. During the build process, we independently build an ELF binary of the `user/` directory, and then copy it as a raw binary into the kernel's final binary, bookmarked with various markers defined in `kernel/user_img.s` and the metadata stored in `user_img_metadata.h`. 
 
-6. `lookup_table.c` and `lookup_table.h`
-Contains lookup table for querying the Liu Leyland bounds for 0 to MAX_THREADS. 
 
-7. `mem_utils.c`
-Mainly contains code from MEMOS 2. We build a local copy of the GRUB memory map,
-and account for the space occupied by the kernel. This is known to us due to our
-bookmarks for `kernel_start` and `kernel_end` as defined in our linker script. 
+Other than these, the kernel has the following major modules:
+* `arch/`: contains interrupt impelementation specific to pentium era processors
+  and a linker file for x86
+* `common/`: contains a generic ringbuffer implementation that can be used with
+  any type in `kernel/common/ringbuffer.c`, and `kernel/common/utils.c` contains
+  a miscellaneous set of util functions used commonly throughout the kernel. 
+* `drivers/`: Contains a keyboard driver implementation, mostly based off our
+  first assignment. 
+* `fs/`: contains filesystem iplementation along with interrupt safe syscall wrappers
+* `kernel.c`: initial load point of the kernel
+* `memory/`: contains implementations for the pmm, the vmm and the kernel
+  general allocator (SLAB allocator)
+* `sched/`: contains scheduling implementation for both a weighted RR and the
+  RMS implementation from our MICROS assignment
 
-8. `mem_utils.h`
-Contains method definitions for public use functions in `mem_utils.c`
-
-9. `scheduling.c` 
-Contains the local variables for keeping track of our thread state. The ready
-heap contains a list of pointers to TCBs stored in our backing array. Contains
-functions for checking if any periodic threads are due to be released, and then
-adds them to the ready queue after updating their status to READY if so. Also
-contains our scheduling logic.
-
-Threads are assigned priority by ascending order
-of their Period, i.e. shorter periods get to go first. In case of a tie we break the
-tie with the smaller Thread ID, since our Thread IDs are monotonically
-increasing. When we want to schedule, we check if the highest priority thread in
-the ready heap has precedence over the current running task. If so, that task
-gets pre-empted and its context gets saved for later. 
-
-10. `scheduling.h`
-Contains function definitions for public use functions in `scheduling.c`
-
-11. `threading.c`
-Contains constructors for TCBs. Also includes functions to fake the initial
-context of a thread that's launching for the first time. Also contains our
-thread_entry function that gets executed whenever a thread is active. This
-function loads the function associated with a thread, and handles the returns. 
-
-12. `threading.h`
-Contains function definitions for public use functions in `threading.c`
 
 ## Building
 
@@ -113,17 +78,6 @@ make SCHEDULER=rms
 make run-kernel SCHEDULER=rr
 ```
 
-Each implementation has its own build directory, so switching does not require
-`make clean`. Both implement `scheduling.h`: initialize with `scheduler_init()`,
-create threads with `thread_create()`, and let the common interrupt handlers call
-`scheduler_tick()`, `scheduler_thread_exit()`, and `schedule(ticks)`.
-Scheduler calls and thread creation require interrupts to be disabled.
-`ThreadArgs_t.metadata` supplies RMS period/cost; `ThreadArgs_t.priority` supplies
-RR priority. RR ignores RMS metadata and uses weighted round robin between
-queues: four high turns, two medium turns, then one low turn. Empty queues are
-skipped, and each queue rotates its threads FIFO. A higher-priority arrival does
-not interrupt an active slice. The current quantum is 1000 ticks (about one
-second at the 1 kHz timer rate).
 
 ### Run
 
@@ -141,6 +95,8 @@ make run-kernel MEMORY=128
 
 
 ## References
+
+### References that were used for MICROS
 * [OSDev IDT setup tutorial](https://wiki.osdev.org/GDT_Tutorial#The_IDT_and_why_it's_needed)
 * [Caling conventions for external functions](https://wiki.osdev.org/System_V_ABI#i386)
 * [Setting up the PIC](https://wiki.osdev.org/8259_PIC)
@@ -153,6 +109,14 @@ make run-kernel MEMORY=128
 * [Reference functions for assembly routines](https://wiki.osdev.org/Inline_Assembly/Examples#I/O_access)
 * [FPU setup](https://wiki.osdev.org/FPU)
 
-
-
+### References that were used for DISCOS
+* [OSDEV PS2 keyboard Commands]( https://wiki.osdev.org/PS/2_Keyboard#Commands )
+* [Paging reference OSDev](https://wiki.osdev.org/X86_Paging#Example)
+* [Page frame allocator reference OSDev](https://wiki.osdev.org/Writing_A_Page_Frame_Allocator)
+* [Some helpful notes on buddy allocators and other allocators in general](https://www.gingerbill.org/article/2021/12/02/memory-allocation-strategies-006/)
+* [General OSDev reference on allocator strategies](https://wiki.osdev.org/Page_Frame_Allocation)
+* [Some helpful context for loading userspace processes]( https://wiki.osdev.org/Loading_a_Process )
+* [Getting to Ring 3](https://wiki.osdev.org/Getting_to_Ring_3)
+* [TSS setup](https://wiki.osdev.org/Task_State_Segment)
+* [Slub allocator reference](https://cs341.cs.illinois.edu/coursebook/Malloc#case-study-slub-allocator-slab-allocation)
 
